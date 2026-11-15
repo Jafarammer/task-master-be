@@ -4,6 +4,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { CLIENT_HOST } from "../utils/env";
 import cookieParser from "cookie-parser";
+import { errorMiddleware } from "../middleware/errorMiddleware";
 
 // routes
 import authRoutes from "../routes/auth.routes";
@@ -39,6 +40,7 @@ web.use(morgan("dev"));
 web.use("/api/auth", authRoutes);
 web.use("/api/profile", profileRoutes);
 web.use("/api/task", taskRoutes);
+web.use(errorMiddleware);
 
 // Health check (Render cek ini)
 web.get("/health", (_req, res) => {
