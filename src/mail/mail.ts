@@ -38,9 +38,14 @@ export const renderMailHtml = async (
   template: string,
   data: Record<string, any>,
 ): Promise<string> => {
+  // const basePath =
+  //   process.env.NODE_ENV === "production"
+  //     ? path.resolve(process.cwd(), "dist/src/mail/templates")
+  //     : path.resolve(process.cwd(), "src/mail/templates");
+
   const basePath =
     process.env.NODE_ENV === "production"
-      ? path.resolve(process.cwd(), "dist/src/mail/templates")
+      ? path.resolve(process.cwd(), "dist/mail/templates")
       : path.resolve(process.cwd(), "src/mail/templates");
 
   const templatePath = path.join(basePath, template);
