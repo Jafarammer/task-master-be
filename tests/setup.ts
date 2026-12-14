@@ -1,5 +1,8 @@
 import mongoose from "mongoose";
-import { MongoMemoryServer } from "mongodb-memory-server";
+import process from "node:process";
+import { beforeAll, afterEach, afterAll } from "@jest/globals";
+
+import { MongoMemoryServer } from "mongodb-memory-server-core";
 
 let mongoServer: MongoMemoryServer;
 

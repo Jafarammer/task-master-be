@@ -20,12 +20,10 @@ const refreshTokenSchema = new Schema<IRefreshToken>(
       type: String,
       required: true,
       unique: true,
-      index: true,
     },
     expiresAt: {
       type: Date,
       required: true,
-      index: true,
     },
   },
   {
@@ -33,12 +31,8 @@ const refreshTokenSchema = new Schema<IRefreshToken>(
   },
 );
 
-refreshTokenSchema.index(
-  { expiresAt: 1 },
-  {
-    expireAfterSeconds: 0,
-  },
-);
+// TTL Index: Automatically delete expired refresh tokens
+refreshTokenSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 
 const RefreshToken = model<IRefreshToken>("RefreshToken", refreshTokenSchema);
 
