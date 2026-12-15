@@ -44,6 +44,8 @@ import {
   normalizeEmail,
 } from "../helpers/auth.helper";
 import { successResponse, errorResponse } from "../helpers/response.helper";
+import appError from "../utils/appError";
+import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
 
 const REFRESH_TOKEN_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -156,12 +158,14 @@ export const loginUser = async (
 
 export const registerUser = async (
   payload: IRegisterPayload,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     const email = normalizeEmail(payload.email);
+
     const existing = await findUserByEmail(email);
+
     if (existing) {
-      return errorResponse("Email already registered", 409);
+      throw appError("Email already registered", 409);
     }
 
     const hashedPassword = await hashPassword(payload.password);
@@ -184,13 +188,11 @@ export const registerUser = async (
       is_active: false,
     });
 
-    return successResponse(
+    return responseSuccess(
       "Registered successfully. Check your email to activate account.",
-      201,
     );
   } catch (error) {
-    console.error("REGISTER ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    throw error;
   }
 };
 

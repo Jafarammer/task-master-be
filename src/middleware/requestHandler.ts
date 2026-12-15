@@ -20,9 +20,9 @@ const requestHandler: RequestHandler = (req, res, next) => {
     } else {
       logger.http(`[REQUEST] ${message}`);
     }
-
-    next();
   });
+
+  next();
 };
 
 export default requestHandler;

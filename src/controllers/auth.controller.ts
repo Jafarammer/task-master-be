@@ -1,4 +1,4 @@
-import { Request, Response } from "express";
+import { Request, Response, NextFunction } from "express";
 import { AuthRequest } from "../middleware/authMiddleware";
 import {
   REFRESH_TOKEN_COOKIE_NAME,
@@ -67,21 +67,20 @@ export const handleLogin = async (req: Request, res: Response) => {
   });
 };
 
-export const handleRegister = async (req: Request, res: Response) => {
-  const validated = registerValidation.safeParse(req.body);
-  if (!validated.success) {
-    return res.status(400).json({
-      message: validated.error.issues[0].message,
-      // errors: validated.error.flatten(),
-    });
-  }
+export const handleRegister = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const body = req.body;
 
-  const result = await authService.registerUser(validated.data);
-  if (result.error) {
-    return res.status(result.code).json({ message: result.message });
-  }
+    const response = await authService.registerUser(body);
 
-  return res.status(result.code).json({ message: result.message });
+    return res.status(200).json(response);
+  } catch (error) {
+    next(error);
+  }
 };
 
 export const activateAccount = async (req: Request, res: Response) => {

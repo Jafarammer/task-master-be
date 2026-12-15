@@ -1,5 +1,5 @@
 export interface IServiceResponse<T = unknown> {
-  error: boolean;
+  error?: boolean;
   code: number;
   message: string;
   data?: T;
