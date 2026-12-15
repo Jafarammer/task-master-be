@@ -71,35 +71,35 @@ export const createTokenPairService = async (
 
 export const refreshAccessTokenService = async (
   oldRefreshToken: string,
-): Promise<IServiceResponse<ITokenPair>> => {
+): Promise<IResponseSucess<ITokenPair>> => {
   try {
     if (!oldRefreshToken) {
-      return errorResponse("Refresh token is required", 401);
+      throw appError("Refresh token is required", 401);
     }
 
     const payload = verifyRefreshToken(oldRefreshToken);
 
     if (!payload) {
-      return errorResponse("Refresh token is invalid or expired", 401);
+      throw appError("Refresh token is invalid or expired", 401);
     }
 
     const tokenHash = hashToken(oldRefreshToken);
     const storedToken = await findRefreshTokenRepository(tokenHash);
 
     if (!storedToken) {
-      return errorResponse("Refresh token not found or already used", 401);
+      throw appError("Refresh token not found or already used", 401);
     }
 
     const user = await findUserById(payload.id);
 
     if (!user) {
       await deleteRefreshTokenRepository(tokenHash);
-      return errorResponse("User not found", 404);
+      throw appError("User not found", 404);
     }
 
     if (!user.is_active) {
       await deleteRefreshTokenRepository(tokenHash);
-      return errorResponse("Please activate your account via email", 403);
+      throw appError("Please activate your account via email", 403);
     }
 
     await deleteRefreshTokenRepository(tokenHash);
@@ -109,14 +109,14 @@ export const refreshAccessTokenService = async (
       user.email,
     );
 
-    return successResponse("Refresh token successfully", 200, {
+    const token = {
       accessToken,
       refreshToken,
-    });
-  } catch (error: any) {
-    console.error("REFRESH TOKEN ERROR:", error);
+    };
 
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Refresh token successfully", token);
+  } catch (error) {
+    throw error;
   }
 };
 

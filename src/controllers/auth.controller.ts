@@ -15,29 +15,32 @@ import {
 } from "../validations/auth.validate";
 import * as authService from "../services/auth.service";
 
-export const handleRefreshToken = async (req: Request, res: Response) => {
-  const refreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+export const handleRefreshToken = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const newTokenPair = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+    const result = await authService.refreshAccessTokenService(newTokenPair);
 
-  const result = await authService.refreshAccessTokenService(refreshToken);
+    if (!result.data) {
+      throw appError("Authentication data not found", 500);
+    }
 
-  if (result.error) {
+    const { refreshToken, ...data } = result.data;
+
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      refreshTokenCookieOptions,
+    );
+
+    return res.status(200).json({ ...result, data });
+  } catch (error) {
     res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, clearRefreshTokenCookieOptions);
-
-    return res.status(result.code).json({
-      message: result.message,
-    });
+    next(error);
   }
-
-  res.cookie(
-    REFRESH_TOKEN_COOKIE_NAME,
-    result.data!.refreshToken,
-    refreshTokenCookieOptions,
-  );
-
-  return res.status(result.code).json({
-    message: result.message,
-    accessToken: result.data!.accessToken,
-  });
 };
 
 export const handleLogin = async (
