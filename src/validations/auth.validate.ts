@@ -1,11 +1,13 @@
 import { z } from "zod";
 
-export const loginValidation = z.object({
-  email: z
-    .string({ error: "Email is required" })
-    .email("Email format not valid"),
-  password: z.string({ error: "Password is required" }),
-});
+export const loginValidation = z
+  .object({
+    email: z
+      .string({ error: "Email is required" })
+      .email("Email format not valid"),
+    password: z.string({ error: "Password is required" }),
+  })
+  .strict();
 
 export const registerValidation = z
   .object({
@@ -22,6 +24,7 @@ export const registerValidation = z
       ),
     confirmPassword: z.string({ error: "Confirm password is required" }),
   })
+  .strict()
   .refine((data) => data.password === data.confirmPassword, {
     message: "Password and confirm password not match",
     path: ["confirmPassword"],

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import { AuthRequest } from "../middleware/authMiddleware";
+import appError from "../utils/appError";
 import {
   REFRESH_TOKEN_COOKIE_NAME,
   refreshTokenCookieOptions,
@@ -39,32 +40,31 @@ export const handleRefreshToken = async (req: Request, res: Response) => {
   });
 };
 
-export const handleLogin = async (req: Request, res: Response) => {
-  const validated = loginValidation.safeParse(req.body);
-  if (!validated.success) {
-    return res.status(400).json({
-      message: validated.error.issues[0].message,
-      // errors: validated.error.flatten(),
-    });
+export const handleLogin = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const body = req.body;
+    const result = await authService.loginUser(body);
+
+    if (!result.data) {
+      throw appError("Authentication data not found", 500);
+    }
+
+    const { refreshToken, ...data } = result.data;
+
+    res.cookie(
+      REFRESH_TOKEN_COOKIE_NAME,
+      refreshToken,
+      refreshTokenCookieOptions,
+    );
+
+    return res.status(200).json({ ...result, data });
+  } catch (error) {
+    next(error);
   }
-  const result = await authService.loginUser(validated.data);
-
-  if (result.error || !result.data) {
-    return res.status(result.code).json({ message: result.message });
-  }
-
-  const { accessToken, refreshToken } = result.data;
-
-  res.cookie(
-    REFRESH_TOKEN_COOKIE_NAME,
-    refreshToken,
-    refreshTokenCookieOptions,
-  );
-
-  return res.status(result.code).json({
-    message: result.message,
-    accessToken,
-  });
 };
 
 export const handleRegister = async (

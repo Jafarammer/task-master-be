@@ -1,6 +1,9 @@
 import { Router } from "express";
 import validationHandler from "../middleware/validationHandler";
-import { registerValidation } from "../validations/auth.validate";
+import {
+  registerValidation,
+  loginValidation,
+} from "../validations/auth.validate";
 import {
   handleRegister,
   handleLogin,
@@ -17,7 +20,7 @@ import { authToken } from "../middleware/authMiddleware";
 
 const router = Router();
 
-router.post("/login", handleLogin);
+router.post("/login", validationHandler(loginValidation), handleLogin);
 router.post("/register", validationHandler(registerValidation), handleRegister);
 router.post("/logout", handleLogout);
 router.post("/refresh-token", handleRefreshToken);

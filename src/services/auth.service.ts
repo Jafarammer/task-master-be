@@ -122,23 +122,23 @@ export const refreshAccessTokenService = async (
 
 export const loginUser = async (
   payload: ILoginPayload,
-): Promise<IServiceResponse<{ accessToken: string; refreshToken: string }>> => {
+): Promise<IResponseSucess<{ accessToken: string; refreshToken: string }>> => {
   try {
     const email = normalizeEmail(payload.email);
 
     const user = await findUserByEmail(email);
 
     if (!user) {
-      return errorResponse("Email or password is invalid", 400);
+      throw appError("Email or password is invalid", 400);
     }
     if (!user.is_active) {
-      return errorResponse("Please activate your account via email", 403);
+      throw appError("Please activate your account via email", 403);
     }
 
     const match = await comparePassword(payload.password, user.password);
 
     if (!match) {
-      return errorResponse("Email or password is invalid", 400);
+      throw appError("Email or password is invalid", 400);
     }
 
     const { accessToken, refreshToken } = await createTokenPairService(
@@ -146,13 +146,14 @@ export const loginUser = async (
       user.email,
     );
 
-    return successResponse(`Welcome ${user.full_name}`, 200, {
-      accessToken: accessToken,
-      refreshToken: refreshToken,
-    });
-  } catch (error: any) {
-    console.error("LOGIN ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    const token = {
+      accessToken,
+      refreshToken,
+    };
+
+    return responseSuccess(`Welcome ${user.full_name}`, token);
+  } catch (error) {
+    throw error;
   }
 };
 
