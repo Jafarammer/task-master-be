@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import { AuthRequest } from "../middleware/authMiddleware";
 import appError from "../utils/appError";
+import { logger } from "../app/logging";
+import { CLIENT_HOST } from "../utils/env";
 import {
   REFRESH_TOKEN_COOKIE_NAME,
   refreshTokenCookieOptions,
@@ -86,15 +88,29 @@ export const handleRegister = async (
   }
 };
 
-export const activateAccount = async (req: Request, res: Response) => {
-  const { code } = req.query;
+export const activateAccount = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const query = req.query.code;
 
-  const result = await authService.activateUser(code as string);
+    const result = await authService.activateUser(query as string);
 
-  if (result.error) {
-    return res.redirect(result.data!.redirectUrl);
+    return res.redirect(
+      `${CLIENT_HOST}/login?status=success&message=${encodeURIComponent(result.message)}`,
+    );
+  } catch (error: unknown) {
+    if (error instanceof Error && "statusCode" in error) {
+      const statusCode = Number(error.statusCode);
+      logger.error(`[APP ERROR] STATUS: ${statusCode} | ${error.message}`);
+      return res.redirect(
+        `${CLIENT_HOST}/login?status=error&message=${encodeURIComponent(error.message)}`,
+      );
+    }
+    return next(error);
   }
-  return res.redirect(result.data!.redirectUrl);
 };
 
 export const reActivateAccount = async (req: Request, res: Response) => {

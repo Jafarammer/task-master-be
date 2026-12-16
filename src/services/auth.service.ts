@@ -199,20 +199,23 @@ export const registerUser = async (
 
 export const activateUser = async (
   code: string,
-): Promise<IServiceResponse<{ redirectUrl: string }>> => {
+): Promise<IResponseSucess<{ redirectUrl: string }>> => {
   const user = await findUserByActivation(code);
 
   if (!user) {
-    return errorResponse("Invalid activation code", 400, {
-      redirectUrl: `${CLIENT_HOST}/login?status=error&message=${encodeURIComponent("Invalid activation token")}`,
-    });
+    // return errorResponse("Invalid activation code", 400, {
+    //   redirectUrl: `${CLIENT_HOST}/login?status=error&message=${encodeURIComponent("Invalid activation token")}`,
+    // });
+    throw appError("Invalid activation code", 400);
   }
 
   await updateUserActivation(user._id.toString());
 
-  return successResponse("Account activated successfully", 200, {
-    redirectUrl: `${CLIENT_HOST}/login?status=success&message=${encodeURIComponent("Account activated successfully")}`,
-  });
+  // return successResponse("Account activated successfully", 200, {
+  //   redirectUrl: `${CLIENT_HOST}/login?status=success&message=${encodeURIComponent("Account activated successfully")}`,
+  // });
+
+  return responseSuccess("Account activated successfully");
 };
 
 export const reActivateUser = async (
