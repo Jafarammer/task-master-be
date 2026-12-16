@@ -7,7 +7,6 @@ import {
   IResetPasswordPayload,
   ITokenPair,
 } from "../interfaces/auth.interface";
-import { IServiceResponse } from "../interfaces/common.interface";
 import {
   findUserByEmail,
   cleatResetPasswordToken,
@@ -43,7 +42,6 @@ import {
   hashPassword,
   normalizeEmail,
 } from "../helpers/auth.helper";
-import { successResponse, errorResponse } from "../helpers/response.helper";
 import appError from "../utils/appError";
 import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
 

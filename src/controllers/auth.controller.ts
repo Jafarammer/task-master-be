@@ -8,13 +8,6 @@ import {
   refreshTokenCookieOptions,
   clearRefreshTokenCookieOptions,
 } from "../app/cookie";
-import {
-  registerValidation,
-  loginValidation,
-  changePasswordValidation,
-  forgotPasswordValidation,
-  resetPasswordValidation,
-} from "../validations/auth.validate";
 import * as authService from "../services/auth.service";
 
 export const handleRefreshToken = async (
