@@ -184,16 +184,17 @@ export const handleResetPassword = async (
   }
 };
 
-export const handleLogout = async (req: Request, res: Response) => {
-  const refreshToken = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+export const handleLogout = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const token = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
+    const result = await authService.logOutUser(token);
 
-  const result = await authService.logOutUser(refreshToken);
-
-  if (result.error) {
-    return res.status(result.code).json({ message: result.message });
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
   }
-
-  res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, clearRefreshTokenCookieOptions);
-
-  return res.status(result.code).json({ message: result.message });
 };

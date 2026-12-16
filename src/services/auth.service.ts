@@ -340,18 +340,17 @@ export const resetPassword = async (
 
 export const logOutUser = async (
   refreshToken: string,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     if (!refreshToken) {
-      return errorResponse("Refresh token is required", 401);
+      throw appError("Refresh token is required", 401);
     }
     const hashedToken = hashToken(refreshToken);
 
     await deleteRefreshTokenRepository(hashedToken);
 
-    return successResponse("Logout successfully", 200);
-  } catch (error: any) {
-    console.error("LOGOUT ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Logout successfully");
+  } catch (error) {
+    throw error;
   }
 };
