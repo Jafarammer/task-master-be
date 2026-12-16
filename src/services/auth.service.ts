@@ -303,14 +303,14 @@ export const forgotPassword = async (
 
 export const resetPassword = async (
   payload: IResetPasswordPayload,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     const newPassword = payload.newPassword.trim();
 
     const user = await findUserByToken(payload.token.trim());
 
     if (!user) {
-      return errorResponse("Invalid reset token", 400);
+      throw appError("Invalid reset token", 400);
     }
 
     if (
@@ -318,12 +318,12 @@ export const resetPassword = async (
       user.reset_password_expired < new Date()
     ) {
       await cleatResetPasswordToken(user._id.toString());
-      return errorResponse("Reset password expired", 400);
+      throw appError("Reset password expired", 400);
     }
 
     const isSamePassword = await comparePassword(newPassword, user.password);
     if (isSamePassword) {
-      return errorResponse(
+      throw appError(
         "New password cannot be the same as current password",
         400,
       );
@@ -332,11 +332,9 @@ export const resetPassword = async (
 
     await updataResetPassword(user._id.toString(), hashedPassword);
 
-    return successResponse("Password reset successfully", 201);
-  } catch (error: any) {
-    console.error("RESET PASSWORD ERROR:", error);
-
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Password reset successfully");
+  } catch (error) {
+    throw error;
   }
 };
 

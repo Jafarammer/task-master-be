@@ -5,6 +5,7 @@ import {
   loginValidation,
   changePasswordValidation,
   forgotPasswordValidation,
+  resetPasswordValidation,
 } from "../validations/auth.validate";
 import {
   handleRegister,
@@ -42,6 +43,10 @@ router.post(
   validationHandler(forgotPasswordValidation),
   handleForgotPassword,
 );
-router.post("/reset-password", handleResetPassword);
+router.post(
+  "/reset-password",
+  validationHandler(resetPasswordValidation),
+  handleResetPassword,
+);
 
 export default router;
