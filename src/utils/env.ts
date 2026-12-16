@@ -8,6 +8,7 @@ import {
 dotenv.config();
 
 export const PORT = getEnvNumber("PORT");
+export const SLOW_QUERY_THRESHOLD = getEnvNumber("SLOW_QUERY_THRESHOLD");
 export const MONGO_URI = getEnvString("MONGO_URI");
 export const JWT_SECRET = getEnvString("JWT_SECRET");
 export const JWT_REFRESH_SECRET = getEnvString("JWT_REFRESH_SECRET");

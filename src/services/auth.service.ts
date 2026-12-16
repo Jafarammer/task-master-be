@@ -9,7 +9,7 @@ import {
 } from "../interfaces/auth.interface";
 import {
   findUserByEmail,
-  cleatResetPasswordToken,
+  clearResetPasswordToken,
   createUser,
   updateUserActivation,
   findUserByActivation,
@@ -17,12 +17,11 @@ import {
   findUserById,
   updateUserPassword,
   updateForgotPassword,
-  updataResetPassword,
+  updateResetPassword,
   findUserByToken,
 } from "../repositories/auth.repository";
 import {
   createRefreshTokenRepository,
-  deleteAllUserRefreshTokensRepository,
   deleteRefreshTokenRepository,
   findRefreshTokenRepository,
 } from "../repositories/refresh-token.repository";
@@ -315,7 +314,7 @@ export const resetPassword = async (
       !user.reset_password_expired ||
       user.reset_password_expired < new Date()
     ) {
-      await cleatResetPasswordToken(user._id.toString());
+      await clearResetPasswordToken(user._id.toString());
       throw appError("Reset password expired", 400);
     }
 
@@ -328,7 +327,7 @@ export const resetPassword = async (
     }
     const hashedPassword = await hashPassword(newPassword);
 
-    await updataResetPassword(user._id.toString(), hashedPassword);
+    await updateResetPassword(user._id.toString(), hashedPassword);
 
     return responseSuccess("Password reset successfully");
   } catch (error) {
