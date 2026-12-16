@@ -48,11 +48,13 @@ export const changePasswordValidation = z
     path: ["confirmPassword"],
   });
 
-export const forgotPasswordValidation = z.object({
-  email: z
-    .string({ error: "Email is required" })
-    .email("Email format not valid"),
-});
+export const forgotPasswordValidation = z
+  .object({
+    email: z
+      .string({ error: "Email is required" })
+      .email("Email format not valid"),
+  })
+  .strict();
 
 export const resetPasswordValidation = z
   .object({

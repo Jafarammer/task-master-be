@@ -154,20 +154,20 @@ export const handleChangePassword = async (
   }
 };
 
-export const handleForgotPassword = async (req: Request, res: Response) => {
-  const validated = forgotPasswordValidation.safeParse(req.body);
-  if (!validated.success) {
-    return res.status(400).json({
-      message: validated.error.issues[0].message,
-      // errors: validated.error.flatten(),
-    });
-  }
+export const handleForgotPassword = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const body = req.body;
 
-  const result = await authService.forgotPassword(validated.data);
-  if (result.error) {
-    return res.status(result.code).json({ message: result.message });
+    const result = await authService.forgotPassword(body);
+
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
   }
-  return res.status(result.code).json({ message: result.message });
 };
 
 export const handleResetPassword = async (req: Request, res: Response) => {

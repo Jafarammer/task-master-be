@@ -275,13 +275,13 @@ export const changePassword = async (
 
 export const forgotPassword = async (
   payload: IForgotPasswordPayload,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     const email = normalizeEmail(payload.email);
 
     const user = await findUserByEmail(email);
     if (!user) {
-      return errorResponse("User not found", 404);
+      throw appError("User not found", 404);
     }
 
     const resetToken = crypto.randomBytes(32).toString("hex");
@@ -295,10 +295,9 @@ export const forgotPassword = async (
       resetLink: resetLink,
     });
 
-    return successResponse("Reset password email sent", 201);
-  } catch (error: any) {
-    console.error("FORGOT PASSWORD ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Reset password email sent");
+  } catch (error) {
+    throw error;
   }
 };
 
