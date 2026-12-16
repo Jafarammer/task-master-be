@@ -42,6 +42,7 @@ export const changePasswordValidation = z
       ),
     confirmPassword: z.string({ error: "Confirm password is required" }),
   })
+  .strict()
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: "New password and confirm password not match",
     path: ["confirmPassword"],

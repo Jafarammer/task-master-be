@@ -3,6 +3,7 @@ import validationHandler from "../middleware/validationHandler";
 import {
   registerValidation,
   loginValidation,
+  changePasswordValidation,
 } from "../validations/auth.validate";
 import {
   handleRegister,
@@ -28,7 +29,12 @@ router.post("/refresh-token", handleRefreshToken);
 router.get("/activate", activateAccount);
 router.get("/reactivate", reActivateAccount);
 
-router.patch("/change-password", authToken, handleChangePassword);
+router.patch(
+  "/change-password",
+  authToken,
+  validationHandler(changePasswordValidation),
+  handleChangePassword,
+);
 
 router.post("/forgot-password", handleForgotPassword);
 router.post("/reset-password", handleResetPassword);

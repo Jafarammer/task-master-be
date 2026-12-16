@@ -231,16 +231,16 @@ export const reActivateUser = async (
 export const changePassword = async (
   id: string,
   payload: IChangePasswordPayload,
-): Promise<IServiceResponse<{ requireRelogin: boolean }>> => {
+): Promise<IResponseSucess<{ requireRelogin: boolean }>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const user = await findUserById(validatedId.value);
     if (!user) {
-      return errorResponse("User not found", 404);
+      throw appError("User not found", 404);
     }
 
     const isMatch = await comparePassword(
@@ -248,7 +248,7 @@ export const changePassword = async (
       user.password,
     );
     if (!isMatch) {
-      return errorResponse("Current password is incorrect", 400);
+      throw appError("Current password is incorrect", 400);
     }
 
     const isSamePassword = await comparePassword(
@@ -256,7 +256,7 @@ export const changePassword = async (
       user.password,
     );
     if (isSamePassword) {
-      return errorResponse(
+      throw appError(
         "New password cannot be the same as current password",
         400,
       );
@@ -265,12 +265,11 @@ export const changePassword = async (
     const hashedPassword = await hashPassword(payload.newPassword);
     await updateUserPassword(validatedId.value, hashedPassword);
 
-    return successResponse("Password changed successfully", 201, {
+    return responseSuccess("Password changed successfully", {
       requireRelogin: true,
     });
-  } catch (error: any) {
-    console.error("CHANGE PASSWORD ERROR:", error);
-    return errorResponse("Internal server error", 500);
+  } catch (error) {
+    throw error;
   }
 };
 

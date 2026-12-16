@@ -138,24 +138,20 @@ export const reActivateAccount = async (
   }
 };
 
-export const handleChangePassword = async (req: AuthRequest, res: Response) => {
-  const id = req.user!.id;
-  const validated = changePasswordValidation.safeParse(req.body);
-  if (!validated.success) {
-    return res.status(400).json({
-      message: validated.error.issues[0].message,
-      // errors: validated.error.flatten(),
-    });
-  }
+export const handleChangePassword = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const id = req.user?.id as string;
+    const body = req.body;
+    const result = await authService.changePassword(id, body);
 
-  const result = await authService.changePassword(id, validated.data);
-  if (result.error) {
-    return res.status(result.code).json({ message: result.message });
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
   }
-  return res.status(result.code).json({
-    message: result.message,
-    data: result.data,
-  });
 };
 
 export const handleForgotPassword = async (req: Request, res: Response) => {
