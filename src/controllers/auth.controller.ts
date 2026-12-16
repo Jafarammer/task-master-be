@@ -113,15 +113,29 @@ export const activateAccount = async (
   }
 };
 
-export const reActivateAccount = async (req: Request, res: Response) => {
-  const { code } = req.query;
+export const reActivateAccount = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    const query = req.query.code;
+    const result = await authService.reActivateUser(query as string);
 
-  const result = await authService.reActivateUser(code as string);
+    return res.redirect(
+      `${CLIENT_HOST}/login?status=success&message=${encodeURIComponent(result.message)}`,
+    );
+  } catch (error: unknown) {
+    if (error instanceof Error && "statusCode" in error) {
+      const statusCode = Number(error.statusCode);
+      logger.error(`[APP ERROR] STATUS: ${statusCode} | ${error.message}`);
+      return res.redirect(
+        `${CLIENT_HOST}/login?status=error&message=${encodeURIComponent(error.message)}`,
+      );
+    }
 
-  if (result.error) {
-    return res.redirect(result.data!.redirectUrl);
+    return next(error);
   }
-  return res.redirect(result.data!.redirectUrl);
 };
 
 export const handleChangePassword = async (req: AuthRequest, res: Response) => {
