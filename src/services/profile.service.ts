@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { IServiceResponse } from "../interfaces/common.interface";
 import sendReverifyEmail from "../mail/sendReverifyEmail";
+import { updateProfilePictureHelper } from "../helpers/profile.helper";
 import {
   IUpdateProfilePayload,
   IResultDataProfile,
@@ -19,60 +20,67 @@ import { VERIFICATION_HOST } from "../utils/env";
 import { successResponse, errorResponse } from "../helpers/response.helper";
 import validationId from "../helpers/validationId.helper";
 import { normalizeEmail } from "../helpers/auth.helper";
+import appError from "../utils/appError";
+import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
+import uploadToCloudinary from "../utils/uploadToCloudinary";
+import deleteFromCloudinary from "../utils/deleteFromCloudinary";
+import { logger } from "../app/logging";
 
 export const getProfile = async (
   id: string,
-): Promise<IServiceResponse<IResultDataProfile>> => {
+): Promise<IResponseSucess<IResultDataProfile>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const userProfile = await findUserProfileById(validatedId.value);
 
     if (!userProfile) {
-      return errorResponse("User not found", 404);
+      throw appError("User not found", 404);
     }
 
-    return successResponse("Fetch profile successfully", 200, {
+    const payload = {
       fullName: userProfile.full_name,
       email: userProfile.email,
       profilePicture: userProfile.profile_picture ?? null,
-    });
-  } catch (error: any) {
-    return { error: true, code: 500, message: "Internal server error" };
+    };
+
+    return responseSuccess("Fetch profile successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
 export const updateProfile = async (
   id: string,
-  payload: IUpdateProfilePayload,
-): Promise<IServiceResponse<IResultDataProfile>> => {
+  body: IUpdateProfilePayload,
+): Promise<IResponseSucess<IResultDataProfile>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const user = await findUserProfileForUpdate(validatedId.value);
 
     if (!user) {
-      return errorResponse("User not found", 404);
+      throw appError("User not found", 404);
     }
 
-    const fullName = payload.fullName.trim();
-    const email = normalizeEmail(payload.email);
+    const fullName = body.fullName.trim();
+    const email = normalizeEmail(body.email);
 
     const existingEmail = await findUserByEmailExceptId(email, user.id);
 
     if (existingEmail) {
-      return errorResponse("Email already registered", 400);
+      throw appError("Email already registered", 400);
     }
 
     const isEmailChanged = email !== user.email;
 
-    const updatePayload: IUpdateProfileResult = {
+    const updateData: IUpdateProfileResult = {
       full_name: fullName,
     };
 
@@ -80,10 +88,10 @@ export const updateProfile = async (
       const emailChangeCode = crypto.randomBytes(32).toString("hex");
       const verificationLink = `${VERIFICATION_HOST}/api/auth/reactivate?code=${emailChangeCode}`;
 
-      updatePayload.pending_mail = email;
-      updatePayload.activationCode = emailChangeCode;
-      updatePayload.is_active = false;
-      updatePayload.refreshToken = null;
+      updateData.pending_mail = email;
+      updateData.activationCode = emailChangeCode;
+      updateData.is_active = false;
+      updateData.refreshToken = null;
 
       await sendReverifyEmail({
         fullName: fullName,
@@ -93,67 +101,69 @@ export const updateProfile = async (
       });
     }
 
-    const updatedUser = await updateUserProfileById(user.id, updatePayload);
+    const updatedUser = await updateUserProfileById(user.id, updateData);
 
     if (!updatedUser) {
-      return errorResponse("User not found", 404);
+      throw appError("User not found", 404);
     }
 
-    return successResponse(
+    const payload = {
+      fullName: updatedUser.full_name,
+      email: updatedUser.email,
+      profilePicture: updatedUser.profile_picture ?? null,
+      requireRelogin: isEmailChanged,
+    };
+
+    return responseSuccess(
       isEmailChanged
         ? "Verification email sent to your new email address"
         : "Update profile successfully",
-      200,
-      {
-        fullName: updatedUser.full_name,
-        email: updatedUser.email,
-        profilePicture: updatedUser.profile_picture ?? null,
-        requireRelogin: isEmailChanged,
-      },
+      payload,
     );
-  } catch (error: any) {
-    console.error("UPDATE PROFILE ERROR:", error);
-    return errorResponse("Internal server error", 500);
+  } catch (error) {
+    throw error;
   }
 };
 
 export const updateProfilePicture = async (
   id: string,
   file?: Express.Multer.File,
-): Promise<IServiceResponse<IResultDataProfile>> => {
+): Promise<IResponseSucess<IResultDataProfile>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     if (!file) {
-      return errorResponse("Profile picture is required", 400);
+      throw appError("Profile picture is required", 400);
     }
 
     const user = await findUserById(validatedId.value);
     if (!user) {
-      return errorResponse("User not found", 404);
+      throw appError("User not found", 404);
     }
 
-    const uploadResult = await uploadImageToCloudinary(file);
+    const oldPublicId = user.profile_picture_id;
 
-    const updatedUser = await updateProfilePictureById(
-      validatedId.value,
-      uploadResult.secure_url,
-    );
+    const uploadResult = await uploadToCloudinary(file);
 
-    if (!updatedUser) {
-      return errorResponse("User not found", 404);
+    const updatedUser = await updateProfilePictureHelper(user.id, uploadResult);
+
+    if (oldPublicId) {
+      await deleteFromCloudinary(oldPublicId).catch((deleteError) => {
+        logger.error("OLD PROFILE PICTURE DELETE ERROR:", deleteError);
+      });
     }
 
-    return successResponse("Profile picture updated successfully", 201, {
+    const payload = {
       fullName: updatedUser.full_name,
       email: updatedUser.email,
       profilePicture: updatedUser.profile_picture ?? null,
-    });
-  } catch (error: any) {
-    console.error("UPDATE PROFILE PICTURE ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Profile picture updated successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };

@@ -4,17 +4,24 @@ import {
   handleUpdateProfile,
   handleUpdateProfilePicture,
 } from "../controllers/profile.controller";
+import validationHandler from "../middleware/validationHandler";
+import { updateProfileValidation } from "../validations/profile.validate";
 import { authToken } from "../middleware/authMiddleware";
-import { upload } from "../middleware/upload.middleware";
+import uploadMiddleware from "../middleware/upload.middleware";
 
 const router = Router();
 
 router.get("/", authToken, handleGetProfile);
-router.patch("/", authToken, handleUpdateProfile);
+router.patch(
+  "/",
+  authToken,
+  validationHandler(updateProfileValidation),
+  handleUpdateProfile,
+);
 router.patch(
   "/picture",
   authToken,
-  upload.single("profilePicture"),
+  uploadMiddleware.single("profilePicture"),
   handleUpdateProfilePicture,
 );
 

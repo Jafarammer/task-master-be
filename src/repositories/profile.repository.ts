@@ -82,12 +82,14 @@ export const updateUserProfileById = async (
 export const updateProfilePictureById = async (
   id: string,
   profilePicture: string,
+  profilePictureId: string,
 ): Promise<IUser | null> => {
   return User.findByIdAndUpdate(
     id,
     {
       $set: {
         profile_picture: profilePicture,
+        profile_picture_id: profilePictureId,
       },
     },
     {

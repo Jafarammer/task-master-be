@@ -1,19 +1,26 @@
 import cloudinary from "./cloudinary";
+import type { UploadApiResponse } from "cloudinary";
 import streamifier from "streamifier";
 
-export const uploadImageToCloudinary = async (file: Express.Multer.File) => {
-  return new Promise<any>((resolve, reject) => {
+export const uploadImageToCloudinary = async (
+  file: Express.Multer.File,
+): Promise<UploadApiResponse> => {
+  return new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
-        folder: "task-master/profile",
+        folder: "task-master",
         resource_type: "image",
       },
       (error, result) => {
         if (error) {
-          reject(error);
-        } else {
-          resolve(result);
+          return reject(error);
         }
+
+        if (!result) {
+          return reject(new Error("Cloudinary upload failed"));
+        }
+
+        resolve(result);
       },
     );
 

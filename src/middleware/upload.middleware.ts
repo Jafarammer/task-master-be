@@ -2,17 +2,19 @@ import multer from "multer";
 
 const storage = multer.memoryStorage();
 
-export const upload = multer({
+const uploadMiddleware = multer({
   storage,
   limits: {
-    fileSize: 2 * 1024 * 1024,
+    fileSize: 2 * 1024 * 1024, // 2 MB
+    files: 1,
   },
   fileFilter: (req, file, cb) => {
-    const allowedMimeTypes: string[] = ["image/jpeg", "image/png", "image/jpg"];
-    if (allowedMimeTypes.includes(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(new Error('"Only jpg, jpeg and png are allowed",'));
+    if (!file.mimetype.startsWith("image/")) {
+      return cb(new Error("Photo must be an image"));
     }
+
+    return cb(null, true);
   },
 });
+
+export default uploadMiddleware;
