@@ -45,6 +45,7 @@ export const getProfile = async (
       fullName: userProfile.full_name,
       email: userProfile.email,
       profilePicture: userProfile.profile_picture ?? null,
+      profilePictureId: userProfile.profile_picture_id ?? null,
     };
 
     return responseSuccess("Fetch profile successfully", payload);
@@ -111,6 +112,7 @@ export const updateProfile = async (
       fullName: updatedUser.full_name,
       email: updatedUser.email,
       profilePicture: updatedUser.profile_picture ?? null,
+      profilePictureId: updatedUser.profile_picture_id ?? null,
       requireRelogin: isEmailChanged,
     };
 
@@ -160,6 +162,7 @@ export const updateProfilePicture = async (
       fullName: updatedUser.full_name,
       email: updatedUser.email,
       profilePicture: updatedUser.profile_picture ?? null,
+      profilePictureId: updatedUser.profile_picture_id ?? null,
     };
 
     return responseSuccess("Profile picture updated successfully", payload);

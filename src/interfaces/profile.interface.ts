@@ -15,6 +15,7 @@ export interface IResultDataProfile {
   fullName: string;
   email: string;
   profilePicture: string | null;
+  profilePictureId: string | null;
   requireRelogin?: boolean;
 }
 
@@ -23,4 +24,5 @@ export interface IProfileRepositoryResult {
   full_name: string;
   email: string;
   profile_picture?: string | null;
+  profile_picture_id?: string | null;
 }

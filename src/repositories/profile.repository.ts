@@ -8,7 +8,7 @@ export const findUserProfileById = async (
   id: string,
 ): Promise<IProfileRepositoryResult | null> => {
   return User.findById(id)
-    .select("full_name email profile_picture -_id")
+    .select("full_name email profile_picture profile_picture_id -_id")
     .lean<IProfileRepositoryResult>()
     .exec();
 };
@@ -63,7 +63,7 @@ export const updateUserProfileById = async (
       runValidators: true,
     },
   )
-    .select("_id full_name email profile_picture")
+    .select("_id full_name email profile_picture profile_picture_id")
     .lean()
     .exec();
 
@@ -76,6 +76,7 @@ export const updateUserProfileById = async (
     full_name: updatedUser.full_name,
     email: updatedUser.email,
     profile_picture: updatedUser.profile_picture ?? null,
+    profile_picture_id: updatedUser.profile_picture_id ?? null,
   };
 };
 
