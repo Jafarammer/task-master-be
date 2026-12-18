@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { IServiceResponse } from "../interfaces/common.interface";
 import sendReverifyEmail from "../mail/sendReverifyEmail";
 import { updateProfilePictureHelper } from "../helpers/profile.helper";
 import {
@@ -12,12 +11,9 @@ import {
   findUserProfileForUpdate,
   findUserByEmailExceptId,
   updateUserProfileById,
-  updateProfilePictureById,
 } from "../repositories/profile.repository";
 import { findUserById } from "../repositories/auth.repository";
-import { uploadImageToCloudinary } from "../utils/uploadImage";
 import { VERIFICATION_HOST } from "../utils/env";
-import { successResponse, errorResponse } from "../helpers/response.helper";
 import validationId from "../helpers/validationId.helper";
 import { normalizeEmail } from "../helpers/auth.helper";
 import appError from "../utils/appError";

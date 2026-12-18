@@ -25,7 +25,9 @@ export const createTaskValidation = z
     priority: z.enum(["low", "medium", "high"], {
       error: "priority must be one of, low, medium, high ",
     }),
+    dueDate: z.coerce.date().nullable().optional(),
   })
+  .strict()
   .refine((data) => data.endDate >= data.startDate, {
     message: "End date must be greater than start date",
     path: ["endDate"],
@@ -46,12 +48,16 @@ export const updateTaskValidation = z
     priority: z.enum(["low", "medium", "high"], {
       error: "priority must be one of, low, medium, high ",
     }),
+    dueDate: z.coerce.date().nullable().optional(),
   })
+  .strict()
   .refine((data) => data.endDate >= data.startDate, {
     message: "End date must be greater than start date",
     path: ["endDate"],
   });
 
-export const updateStatusTaskValidation = z.object({
-  isCompleted: z.boolean({ error: "Status must be true or false" }),
-});
+export const updateStatusTaskValidation = z
+  .object({
+    isCompleted: z.boolean({ error: "Status must be true or false" }),
+  })
+  .strict();

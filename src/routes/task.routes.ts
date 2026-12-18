@@ -1,4 +1,10 @@
 import Router from "express";
+import validationHandler from "../middleware/validationHandler";
+import {
+  createTaskValidation,
+  updateStatusTaskValidation,
+  updateTaskValidation,
+} from "../validations/task.validate";
 import { authToken } from "../middleware/authMiddleware";
 import {
   handleCreateTask,
@@ -26,13 +32,28 @@ router.get("/detail/:id", authToken, handleGetDetailTask);
 router.get("/", authToken, handleGetTask);
 
 router.delete("/trash/all", authToken, handleDeleteAllTaskTrash);
-router.delete("/soft/:taskId", authToken, handleSoftDeleteTask);
-router.delete("/hard/:taskId", authToken, handleHardDeleteTask);
+router.delete("/soft/:id", authToken, handleSoftDeleteTask);
+router.delete("/hard/:id", authToken, handleHardDeleteTask);
 
-router.patch("/restore/:taskId", authToken, handleRestoreTask);
-router.patch("/status/:taskId", authToken, handleTaskUpdateStatus);
+router.patch("/restore/:id", authToken, handleRestoreTask);
+router.patch(
+  "/status/:id",
+  authToken,
+  validationHandler(updateStatusTaskValidation),
+  handleTaskUpdateStatus,
+);
 
-router.post("/", authToken, handleCreateTask);
-router.put("/:id", authToken, handleUpdateTask);
+router.post(
+  "/",
+  authToken,
+  validationHandler(createTaskValidation),
+  handleCreateTask,
+);
+router.put(
+  "/:id",
+  authToken,
+  validationHandler(updateTaskValidation),
+  handleUpdateTask,
+);
 
 export default router;

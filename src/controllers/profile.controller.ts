@@ -1,7 +1,6 @@
 import { Response, NextFunction } from "express";
 import { AuthRequest } from "../middleware/authMiddleware";
 import * as profileService from "../services/profile.service";
-import { updateProfileValidation } from "../validations/profile.validate";
 
 export const handleGetProfile = async (
   req: AuthRequest,

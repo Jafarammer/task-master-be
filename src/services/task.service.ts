@@ -1,7 +1,4 @@
-import {
-  IServiceParams,
-  IServiceResponse,
-} from "../interfaces/common.interface";
+import { IServiceParams } from "../interfaces/common.interface";
 import {
   ITaskPayload,
   IUpdateStatusTaskPayload,
@@ -25,7 +22,6 @@ import {
   deleteAllTrashTasksByUserId,
 } from "../repositories/task.repository";
 import validationId from "../helpers/validationId.helper";
-import { successResponse, errorResponse } from "../helpers/response.helper";
 import getPagination from "../helpers/pagination.helper";
 import {
   calculateTaskSize,
@@ -34,20 +30,22 @@ import {
   formatBytes,
 } from "../helpers/storage.helper";
 import expiredTask from "../helpers/expiredTask.helper";
+import appError from "../utils/appError";
+import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
 
 export const createTask = async (
   id: string,
-  payload: ITaskPayload,
-): Promise<IServiceResponse<IResultDataTask>> => {
+  data: ITaskPayload,
+): Promise<IResponseSucess<IResultDataTask>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const taskSize = calculateTaskSize({
-      title: payload.title,
-      description: payload.description,
+      title: data.title,
+      description: data.description,
     });
 
     const storageValidation = await validateUserStorage(
@@ -55,17 +53,14 @@ export const createTask = async (
       taskSize,
     );
     if (!storageValidation.valid) {
-      return errorResponse(
-        "Storage limit exceeded. Maximum storage is 5 MB",
-        400,
-      );
+      throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
-    const newTask = await insertTask(validatedId.value, payload, taskSize);
+    const newTask = await insertTask(validatedId.value, data, taskSize);
 
     await newTask.save();
 
-    return successResponse("Create task successfully", 201, {
+    const payload = {
       id: newTask.id,
       title: newTask.title,
       description: newTask.description,
@@ -73,29 +68,30 @@ export const createTask = async (
       endDate: newTask.end_date?.toISOString().split("T")[0] ?? null,
       priority: newTask.priority,
       isCompleted: newTask.is_completed,
-    });
-  } catch (error: any) {
-    console.error("CREATE TASK ERROR", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Create task successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
 export const updateTask = async (
-  id: string,
   user_id: string,
-  payload: ITaskPayload,
-): Promise<IServiceResponse<IResultDataTask>> => {
+  id: string,
+  data: ITaskPayload,
+): Promise<IResponseSucess<IResultDataTask>> => {
   try {
     const validatedTaskId = validationId(id);
 
     if (!validatedTaskId.valid) {
-      return errorResponse(validatedTaskId.message, 400);
+      throw appError(validatedTaskId.message, 400);
     }
 
     const validatedUserId = validationId(user_id);
 
     if (!validatedUserId.valid) {
-      return errorResponse(validatedUserId.message, 400);
+      throw appError(validatedUserId.message, 400);
     }
 
     const task = await findActiveTaskByIdAndUserId(
@@ -104,13 +100,13 @@ export const updateTask = async (
     );
 
     if (!task) {
-      return errorResponse("Task not found", 404);
+      throw appError("Task not found", 404);
     }
 
     const oldTaskSize = task.size;
     const newTaskSize = calculateTaskSize({
-      title: payload.title,
-      description: payload.description,
+      title: data.title,
+      description: data.description,
     });
 
     const storageValidation = await validateUserStorage(
@@ -120,24 +116,21 @@ export const updateTask = async (
     );
 
     if (!storageValidation.valid) {
-      return errorResponse(
-        "Storage limit exceeded. Maximum storage is 5 MB",
-        400,
-      );
+      throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
     const updatePayload = await updateTaskByIdAndUserId(
       validatedTaskId.value,
       validatedUserId.value,
-      payload,
+      data,
       newTaskSize,
     );
 
     if (!updatePayload) {
-      return errorResponse("Task not found", 404);
+      throw appError("Task not found", 404);
     }
 
-    return successResponse("Update task successfully", 201, {
+    const payload = {
       id: id,
       title: updatePayload.title,
       description: updatePayload.description,
@@ -145,10 +138,11 @@ export const updateTask = async (
       endDate: updatePayload.end_date?.toISOString().split("T")[0] ?? null,
       priority: updatePayload.priority as "low" | "medium" | "high",
       isCompleted: updatePayload.is_completed,
-    });
-  } catch (error: any) {
-    console.error("UPDATE TASK ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Update task successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
@@ -156,7 +150,7 @@ export const getTask = async (
   user_id: string,
   params: IServiceParams,
 ): Promise<
-  IServiceResponse<{
+  IResponseSucess<{
     tasks: IResultDataTask[];
     pagination: IResultMetaDataTask;
   }>
@@ -165,7 +159,7 @@ export const getTask = async (
     const validatedUserId = validationId(user_id);
 
     if (!validatedUserId.valid) {
-      return errorResponse(validatedUserId.message, 400);
+      throw appError(validatedUserId.message, 400);
     }
 
     const pagination = getPagination(params);
@@ -178,7 +172,7 @@ export const getTask = async (
       sort: pagination.sort,
     });
 
-    return successResponse("Get task successfully", 200, {
+    const payload = {
       tasks: result.tasks.map((task) => ({
         id: task._id,
         title: task.title,
@@ -197,26 +191,27 @@ export const getTask = async (
         total: result.total,
         totalPages: Math.ceil(result.total / pagination.limit),
       },
-    });
-  } catch (error: any) {
-    console.error("GET TASK ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Get task successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
 export const softDeleteTask = async (
   userId: string,
   taskId: string,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     const validationUserId = validationId(userId);
     if (!validationUserId.valid) {
-      return errorResponse(validationUserId.message, 400);
+      throw appError(validationUserId.message, 400);
     }
 
     const validationTaskId = validationId(taskId);
     if (!validationTaskId.valid) {
-      return errorResponse(validationTaskId.message, 400);
+      throw appError(validationTaskId.message, 400);
     }
 
     const isDeleted = await softDeleteTaskByIdandUserId(
@@ -224,29 +219,29 @@ export const softDeleteTask = async (
       validationUserId.value,
     );
 
-    if (!isDeleted)
-      return errorResponse("Task not found or already deleted", 404);
+    if (!isDeleted) {
+      throw appError("Task not found or already deleted", 404);
+    }
 
-    return successResponse("Task moved to trash successfully", 200);
-  } catch (error: any) {
-    console.error("SOFT DELETE TASK ERROR", error);
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Task moved to trash successfully");
+  } catch (error) {
+    throw error;
   }
 };
 
 export const hardDeleteTask = async (
   userId: string,
   taskId: string,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     const validatedUserId = validationId(userId);
     if (!validatedUserId.valid) {
-      return errorResponse(validatedUserId.message, 400);
+      throw appError(validatedUserId.message, 400);
     }
 
     const validatedTaskId = validationId(taskId);
     if (!validatedTaskId.valid) {
-      return errorResponse(validatedTaskId.message, 400);
+      throw appError(validatedTaskId.message, 400);
     }
 
     const isDeleted = await hardDeleteTaskByIdAndUserId(
@@ -255,29 +250,28 @@ export const hardDeleteTask = async (
     );
 
     if (!isDeleted) {
-      return errorResponse("Task not found or not in trash", 404);
+      throw appError("Task not found or not in trash", 404);
     }
 
-    return successResponse("Task deleted successfully", 200);
-  } catch (error: any) {
-    console.error("HARD DELETE TASK ERROR", error);
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Task deleted successfully");
+  } catch (error) {
+    throw error;
   }
 };
 
 export const restoreTask = async (
   userId: string,
   taskId: string,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     const validatedUserId = validationId(userId);
     if (!validatedUserId.valid) {
-      return errorResponse(validatedUserId.message, 400);
+      throw appError(validatedUserId.message, 400);
     }
 
     const validatedTaskId = validationId(taskId);
     if (!validatedTaskId.valid) {
-      return errorResponse(validatedTaskId.message, 400);
+      throw appError(validatedTaskId.message, 400);
     }
 
     const task = await findInactiveTaskByIdAndUserId(
@@ -286,7 +280,7 @@ export const restoreTask = async (
     );
 
     if (!task) {
-      return errorResponse("Task not found or not deleted", 404);
+      throw appError("Task not found or not deleted", 404);
     }
 
     const storageValidation = await validateUserStorage(
@@ -294,10 +288,7 @@ export const restoreTask = async (
       task.size,
     );
     if (!storageValidation.valid) {
-      return errorResponse(
-        "Storage limit exceeded. Maximum storage is 5 MB",
-        400,
-      );
+      throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
     const isRestored = await restoreTaskByIdandUserId(
@@ -305,45 +296,45 @@ export const restoreTask = async (
       validatedUserId.value,
     );
 
-    if (!isRestored) return errorResponse("Task not found or not deleted", 404);
+    if (!isRestored) {
+      throw appError("Task not found or not deleted", 404);
+    }
 
-    return successResponse("Task restored successfully", 200);
-  } catch (error: any) {
-    console.error("RESTOR TASK ERROR", error);
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Task restored successfully");
+  } catch (error) {
+    throw error;
   }
 };
 
 export const updateTaskStatus = async (
   userId: string,
   taskId: string,
-  payload: IUpdateStatusTaskPayload,
-): Promise<IServiceResponse> => {
+  data: IUpdateStatusTaskPayload,
+): Promise<IResponseSucess> => {
   try {
     const validatedUserId = validationId(userId);
     if (!validatedUserId.valid) {
-      return errorResponse(validatedUserId.message, 400);
+      throw appError(validatedUserId.message, 400);
     }
 
     const validatedTaskId = validationId(taskId);
     if (!validatedTaskId.valid) {
-      return errorResponse(validatedTaskId.message, 400);
+      throw appError(validatedTaskId.message, 400);
     }
 
     const updated = await updateStatusTaskByIdAndUserId(
       validatedTaskId.value,
       validatedUserId.value,
-      payload.isCompleted,
+      data.isCompleted,
     );
 
     if (!updated) {
-      return errorResponse("Task not found", 404);
+      throw appError("Task not found", 404);
     }
 
-    return successResponse("Task status updated successfully", 200);
-  } catch (error: any) {
-    console.error("UPDATE STATUS TASK ERROR", error);
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Task status updated successfully");
+  } catch (error) {
+    throw error;
   }
 };
 
@@ -351,7 +342,7 @@ export const getTaskCompleted = async (
   userId: string,
   params: IServiceParams,
 ): Promise<
-  IServiceResponse<{
+  IResponseSucess<{
     tasks: IResultDataTask[];
     pagination: IResultMetaDataTask;
   }>
@@ -359,7 +350,7 @@ export const getTaskCompleted = async (
   try {
     const validatedId = validationId(userId);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const pagination = getPagination(params);
@@ -375,7 +366,7 @@ export const getTaskCompleted = async (
       "complete",
     );
 
-    return successResponse("Get task completed successfully", 200, {
+    const payload = {
       tasks: result.tasks.map((task) => ({
         id: task._id,
         title: task.title,
@@ -391,10 +382,11 @@ export const getTaskCompleted = async (
         total: result.total,
         totalPages: Math.ceil(result.total / pagination.limit),
       },
-    });
-  } catch (error: any) {
-    console.error("GET TASK COMPLETED ERROR", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Get task completed successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
@@ -402,7 +394,7 @@ export const getTaskPending = async (
   userId: string,
   params: IServiceParams,
 ): Promise<
-  IServiceResponse<{
+  IResponseSucess<{
     tasks: IResultDataTask[];
     pagination: IResultMetaDataTask;
   }>
@@ -410,7 +402,7 @@ export const getTaskPending = async (
   try {
     const validatedId = validationId(userId);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const pagination = getPagination(params);
@@ -426,7 +418,7 @@ export const getTaskPending = async (
       "pending",
     );
 
-    return successResponse("Get task pending successfully", 200, {
+    const payload = {
       tasks: result.tasks.map((task) => ({
         id: task._id,
         title: task.title,
@@ -445,26 +437,27 @@ export const getTaskPending = async (
         total: result.total,
         totalPages: Math.ceil(result.total / pagination.limit),
       },
-    });
-  } catch (error: any) {
-    console.error("GET TASK PENDING ERROR", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Get task pending successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
 export const taskDetail = async (
   userId: string,
   taskId: string,
-): Promise<IServiceResponse<IResultDataTask>> => {
+): Promise<IResponseSucess<IResultDataTask>> => {
   try {
     const validatedUserId = validationId(userId);
     if (!validatedUserId.valid) {
-      return errorResponse(validatedUserId.message, 400);
+      throw appError(validatedUserId.message, 400);
     }
 
     const validatedTaskId = validationId(taskId);
     if (!validatedTaskId.valid) {
-      return errorResponse(validatedTaskId.message, 400);
+      throw appError(validatedTaskId.message, 400);
     }
 
     const taskFindId = await findActiveTaskByIdAndUserId(
@@ -473,10 +466,10 @@ export const taskDetail = async (
     );
 
     if (!taskFindId) {
-      return errorResponse("Task not found", 404);
+      throw appError("Task not found", 404);
     }
 
-    return successResponse("Get task detail successfully", 200, {
+    const payload = {
       id: taskFindId._id.toString(),
       title: taskFindId.title,
       description: taskFindId.description,
@@ -487,10 +480,11 @@ export const taskDetail = async (
       isExpired: taskFindId.end_date
         ? expiredTask(taskFindId.end_date, taskFindId.is_completed)
         : null,
-    });
-  } catch (error: any) {
-    console.error("TASK DETAIL ERROR:", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Get task detail successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
@@ -498,7 +492,7 @@ export const getTaskTrash = async (
   userId: string,
   params: IServiceParams,
 ): Promise<
-  IServiceResponse<{
+  IResponseSucess<{
     tasks: IResultDataTask[];
     pagination: IResultMetaDataTask;
   }>
@@ -506,7 +500,7 @@ export const getTaskTrash = async (
   try {
     const validatedId = validationId(userId);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const pagination = getPagination(params);
@@ -519,7 +513,7 @@ export const getTaskTrash = async (
       sort: pagination.sort,
     });
 
-    return successResponse("Get task trash successfully", 200, {
+    const payload = {
       tasks: result.tasks.map((task) => ({
         id: task._id,
         title: task.title,
@@ -535,20 +529,21 @@ export const getTaskTrash = async (
         total: result.total,
         totalPages: Math.ceil(result.total / pagination.limit),
       },
-    });
-  } catch (error: any) {
-    console.error("GET TASK TRASH ERROR", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Get task trash successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
 export const getTrashStatistics = async (
   userid: string,
-): Promise<IServiceResponse<IResultDataTrashStatistics>> => {
+): Promise<IResponseSucess<IResultDataTrashStatistics>> => {
   try {
     const validatedId = validationId(userid);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const statistics = await getTaskStatisticsByUserId(validatedId.value);
@@ -558,37 +553,37 @@ export const getTrashStatistics = async (
       100,
     );
 
-    return successResponse("Get trash statistics successfully", 200, {
+    const payload = {
       totalItems: statistics.totalItems,
       trashItems: statistics.trashItems,
       activeItems: statistics.activeItems,
       usedStorage: formatBytes(statistics.usedBytes),
       maxStorage: formatBytes(MAX_USER_STORAGE),
       percentage,
-    });
-  } catch (error: any) {
-    console.error("GET TRASH STATISTICS ERROR", error);
-    return errorResponse("Internal server error", 500);
+    };
+
+    return responseSuccess("Get trash statistics successfully", payload);
+  } catch (error) {
+    throw error;
   }
 };
 
 export const deleteAllTaskTrash = async (
   userId: string,
-): Promise<IServiceResponse> => {
+): Promise<IResponseSucess> => {
   try {
     const validatedId = validationId(userId);
     if (!validatedId.valid) {
-      return errorResponse(validatedId.message, 400);
+      throw appError(validatedId.message, 400);
     }
 
     const deletedCount = await deleteAllTrashTasksByUserId(validatedId.value);
     if (deletedCount === 0) {
-      return errorResponse("Trash is empty", 404);
+      throw appError("Trash is empty", 404);
     }
 
-    return successResponse("Trash emptied successfully", 200);
-  } catch (error: any) {
-    console.error("DELETE ALL TASK TRASH ERROR", error);
-    return errorResponse("Internal server error", 500);
+    return responseSuccess("Trash emptied successfully");
+  } catch (error) {
+    throw error;
   }
 };
