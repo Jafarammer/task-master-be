@@ -1,10 +1,14 @@
 import { Model, FilterQuery, UpdateQuery, Types } from "mongoose";
+import databaseLogger from "../middleware/databaseLogger";
 
-export abstract class BaseRepository<T> {
+abstract class BaseRepository<T> {
   constructor(protected readonly model: Model<T>) {}
 
   async findAll() {
-    return this.model.find().exec();
+    return databaseLogger(
+      () => this.model.find().exec(),
+      `${this.model.modelName}.findAll`,
+    );
   }
 
   async findById(id: string) {
@@ -12,11 +16,17 @@ export abstract class BaseRepository<T> {
       return null;
     }
 
-    return this.model.findById(id).exec();
+    return databaseLogger(
+      () => this.model.findById(id).exec(),
+      `${this.model.modelName}.findById`,
+    );
   }
 
   async create(data: Partial<T>) {
-    return this.model.create(data);
+    return databaseLogger(
+      () => this.model.create(data),
+      `${this.model.modelName}.create`,
+    );
   }
 
   async update(id: string, data: UpdateQuery<T>) {
@@ -24,12 +34,23 @@ export abstract class BaseRepository<T> {
       return null;
     }
 
-    return this.model
-      .findByIdAndUpdate(id, data, {
-        new: true,
-        runValidators: true,
-      })
-      .exec();
+    return databaseLogger(
+      () =>
+        this.model
+          .findByIdAndUpdate(id, data, {
+            new: true,
+            runValidators: true,
+          })
+          .exec(),
+      `${this.model.modelName}.update`,
+    );
+  }
+
+  async updateOne(filter: FilterQuery<T>, update: UpdateQuery<T>) {
+    return databaseLogger(
+      () => this.model.updateOne(filter, update).exec(),
+      `${this.model.modelName}.update one`,
+    );
   }
 
   async delete(id: string) {
@@ -37,10 +58,32 @@ export abstract class BaseRepository<T> {
       return null;
     }
 
-    return this.model.findByIdAndDelete(id);
+    return databaseLogger(
+      () => this.model.findByIdAndDelete(id),
+      `${this.model.modelName}.delete`,
+    );
+  }
+
+  async deleteOne(filter: FilterQuery<T>) {
+    return databaseLogger(
+      () => this.model.deleteOne(filter).exec(),
+      `${this.model.modelName}.delete one`,
+    );
+  }
+
+  async deleteMany(filter: FilterQuery<T>) {
+    return databaseLogger(
+      () => this.model.deleteMany(filter).exec(),
+      `${this.model.modelName}.delete many`,
+    );
   }
 
   async findOne(filter: FilterQuery<T>) {
-    return this.model.findOne(filter).exec();
+    return databaseLogger(
+      () => this.model.findOne(filter).exec(),
+      `${this.model.modelName}.find one`,
+    );
   }
 }
+
+export default BaseRepository;

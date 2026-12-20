@@ -5,22 +5,8 @@ import {
   IResultDataTask,
   IResultMetaDataTask,
   IResultDataTrashStatistics,
+  IPayloadRepository,
 } from "../interfaces/task.interface";
-import {
-  insertTask,
-  findActiveTaskByIdAndUserId,
-  updateTaskByIdAndUserId,
-  findTasksByUserId,
-  softDeleteTaskByIdandUserId,
-  restoreTaskByIdandUserId,
-  findInactiveTaskByIdAndUserId,
-  updateStatusTaskByIdAndUserId,
-  findTasksByUserIdStatus,
-  findTrashTaskByUserId,
-  getTaskStatisticsByUserId,
-  hardDeleteTaskByIdAndUserId,
-  deleteAllTrashTasksByUserId,
-} from "../repositories/task.repository";
 import validationId from "../helpers/validationId.helper";
 import getPagination from "../helpers/pagination.helper";
 import {
@@ -32,6 +18,7 @@ import {
 import expiredTask from "../helpers/expiredTask.helper";
 import appError from "../utils/appError";
 import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
+import taskRepository from "../repositories/task.repository";
 
 export const createTask = async (
   id: string,
@@ -56,9 +43,13 @@ export const createTask = async (
       throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
-    const newTask = await insertTask(validatedId.value, data, taskSize);
+    const insertNewData: IPayloadRepository = {
+      ...data,
+      userId: validatedId.value,
+      size: taskSize,
+    };
 
-    await newTask.save();
+    const newTask = await taskRepository.insertTask(insertNewData);
 
     const payload = {
       id: newTask.id,
@@ -94,9 +85,10 @@ export const updateTask = async (
       throw appError(validatedUserId.message, 400);
     }
 
-    const task = await findActiveTaskByIdAndUserId(
+    const task = await taskRepository.findOneTask(
       validatedTaskId.value,
       validatedUserId.value,
+      false,
     );
 
     if (!task) {
@@ -119,12 +111,15 @@ export const updateTask = async (
       throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
-    const updatePayload = await updateTaskByIdAndUserId(
-      validatedTaskId.value,
-      validatedUserId.value,
-      data,
-      newTaskSize,
-    );
+    const dataUpdate: IPayloadRepository = {
+      ...data,
+      userId: validatedUserId.value,
+      taskId: validatedTaskId.value,
+      size: newTaskSize,
+    };
+
+    const updatePayload =
+      await taskRepository.updateTaskByIdAndUserId(dataUpdate);
 
     if (!updatePayload) {
       throw appError("Task not found", 404);
@@ -164,13 +159,18 @@ export const getTask = async (
 
     const pagination = getPagination(params);
 
-    const result = await findTasksByUserId({
-      userId: validatedUserId.value,
+    const dataParams = {
       query: params.query,
       skip: pagination.skip,
       limit: pagination.limit,
       sort: pagination.sort,
-    });
+    };
+
+    const result = await taskRepository.findTasksByUserId(
+      validatedUserId.value,
+      dataParams,
+      "all",
+    );
 
     const payload = {
       tasks: result.tasks.map((task) => ({
@@ -214,7 +214,7 @@ export const softDeleteTask = async (
       throw appError(validationTaskId.message, 400);
     }
 
-    const isDeleted = await softDeleteTaskByIdandUserId(
+    const isDeleted = await taskRepository.softDeleteTask(
       validationTaskId.value,
       validationUserId.value,
     );
@@ -244,7 +244,7 @@ export const hardDeleteTask = async (
       throw appError(validatedTaskId.message, 400);
     }
 
-    const isDeleted = await hardDeleteTaskByIdAndUserId(
+    const isDeleted = await taskRepository.hardDeleteOne(
       validatedTaskId.value,
       validatedUserId.value,
     );
@@ -274,9 +274,10 @@ export const restoreTask = async (
       throw appError(validatedTaskId.message, 400);
     }
 
-    const task = await findInactiveTaskByIdAndUserId(
+    const task = await taskRepository.findOneTask(
       validatedTaskId.value,
       validatedUserId.value,
+      true,
     );
 
     if (!task) {
@@ -291,7 +292,7 @@ export const restoreTask = async (
       throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
-    const isRestored = await restoreTaskByIdandUserId(
+    const isRestored = await taskRepository.restoreTask(
       validatedTaskId.value,
       validatedUserId.value,
     );
@@ -322,7 +323,7 @@ export const updateTaskStatus = async (
       throw appError(validatedTaskId.message, 400);
     }
 
-    const updated = await updateStatusTaskByIdAndUserId(
+    const updated = await taskRepository.updateStatusTask(
       validatedTaskId.value,
       validatedUserId.value,
       data.isCompleted,
@@ -355,15 +356,18 @@ export const getTaskCompleted = async (
 
     const pagination = getPagination(params);
 
-    const result = await findTasksByUserIdStatus(
-      {
-        userId: validatedId.value,
-        query: params.query,
-        skip: pagination.skip,
-        limit: pagination.limit,
-        sort: pagination.sort,
-      },
-      "complete",
+    const dataParams = {
+      userId: validatedId.value,
+      query: params.query,
+      skip: pagination.skip,
+      limit: pagination.limit,
+      sort: pagination.sort,
+    };
+
+    const result = await taskRepository.findTasksByUserId(
+      validatedId.value,
+      dataParams,
+      "completed",
     );
 
     const payload = {
@@ -407,14 +411,17 @@ export const getTaskPending = async (
 
     const pagination = getPagination(params);
 
-    const result = await findTasksByUserIdStatus(
-      {
-        userId: validatedId.value,
-        query: params.query,
-        skip: pagination.skip,
-        limit: pagination.limit,
-        sort: pagination.sort,
-      },
+    const dataParams = {
+      userId: validatedId.value,
+      query: params.query,
+      skip: pagination.skip,
+      limit: pagination.limit,
+      sort: pagination.sort,
+    };
+
+    const result = await taskRepository.findTasksByUserId(
+      validatedId.value,
+      dataParams,
       "pending",
     );
 
@@ -460,9 +467,10 @@ export const taskDetail = async (
       throw appError(validatedTaskId.message, 400);
     }
 
-    const taskFindId = await findActiveTaskByIdAndUserId(
+    const taskFindId = await taskRepository.findOneTask(
       validatedTaskId.value,
       validatedUserId.value,
+      false,
     );
 
     if (!taskFindId) {
@@ -505,13 +513,19 @@ export const getTaskTrash = async (
 
     const pagination = getPagination(params);
 
-    const result = await findTrashTaskByUserId({
-      userId: validatedId.value,
+    const dataParams = {
       query: params.query,
       skip: pagination.skip,
       limit: pagination.limit,
       sort: pagination.sort,
-    });
+    };
+
+    const result = await taskRepository.findTasksByUserId(
+      validatedId.value,
+      dataParams,
+      "all",
+      true,
+    );
 
     const payload = {
       tasks: result.tasks.map((task) => ({
@@ -546,7 +560,9 @@ export const getTrashStatistics = async (
       throw appError(validatedId.message, 400);
     }
 
-    const statistics = await getTaskStatisticsByUserId(validatedId.value);
+    const statistics = await taskRepository.findTasksStatistics(
+      validatedId.value,
+    );
 
     const percentage = Math.min(
       Math.round((statistics.usedBytes / MAX_USER_STORAGE) * 100),
@@ -577,7 +593,7 @@ export const deleteAllTaskTrash = async (
       throw appError(validatedId.message, 400);
     }
 
-    const deletedCount = await deleteAllTrashTasksByUserId(validatedId.value);
+    const deletedCount = await taskRepository.hardDeleteMany(validatedId.value);
     if (deletedCount === 0) {
       throw appError("Trash is empty", 404);
     }

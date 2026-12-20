@@ -55,9 +55,15 @@ export interface IGetTaskRepositoryResult {
 }
 
 export interface IGetTaskRepositoryParams {
-  userId: string;
+  userId?: string;
   query?: string;
   skip: number;
   limit: number;
   sort: Record<string, 1 | -1>;
+}
+
+export interface IPayloadRepository extends ITaskPayload {
+  userId: string;
+  taskId?: string;
+  size: number;
 }

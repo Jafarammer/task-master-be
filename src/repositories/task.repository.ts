@@ -1,356 +1,269 @@
-import mongoose from "mongoose";
+import { FilterQuery, UpdateQuery, QueryOptions, Types } from "mongoose";
 import Task, { ITask } from "../models/task.model";
 import {
-  ITaskPayload,
   IGetTaskRepositoryResult,
+  IPayloadRepository,
   IGetTaskRepositoryParams,
   ITaskRepositoryResult,
 } from "../interfaces/task.interface";
+import databaseLogger from "../middleware/databaseLogger";
+import BaseRepository from "./base.repository";
 
-export const insertTask = async (
-  userId: string,
-  payload: ITaskPayload,
-  size: number,
-): Promise<ITask> => {
-  return Task.create({
-    user_id: userId,
-    title: payload.title,
-    description: payload.description,
-    start_date: payload.startDate,
-    end_date: payload.endDate,
-    priority: payload.priority,
-    size: size,
-  });
-};
-
-export const findActiveTaskByIdAndUserId = async (
-  taskId: string,
-  userId: string,
-): Promise<ITask | null> => {
-  return Task.findOne({
-    _id: taskId,
-    user_id: userId,
-    deleted_at: null,
-  }).lean<ITask>();
-};
-
-export const findInactiveTaskByIdAndUserId = async (
-  taskId: string,
-  userId: string,
-): Promise<ITask | null> => {
-  return Task.findOne({
-    _id: taskId,
-    user_id: userId,
-    deleted_at: {
-      $ne: null,
-    },
-  }).lean<ITask>();
-};
-
-export const updateTaskByIdAndUserId = async (
-  taskId: string,
-  userId: string,
-  paylaod: ITaskPayload,
-  size: number,
-): Promise<ITask | null> => {
-  return Task.findOneAndUpdate(
-    {
-      _id: taskId,
-      user_id: userId,
-      deleted_at: null,
-    },
-    {
-      $set: {
-        title: paylaod.title,
-        description: paylaod.description,
-        start_date: paylaod.startDate,
-        end_date: paylaod.endDate,
-        priority: paylaod.priority,
-        size: size,
-      },
-    },
-    {
-      new: true,
-      runValidators: true,
-    },
-  )
-    .select(
-      "_id title description start_date end_date priority is_completed size",
-    )
-    .lean<ITask>()
-    .exec();
-};
-
-export const findTasksByUserId = async (
-  params: IGetTaskRepositoryParams,
-): Promise<IGetTaskRepositoryResult> => {
-  const filters: Record<string, unknown> = {
-    user_id: params.userId,
-    deleted_at: null,
-  };
-
-  if (params.query) {
-    filters.$or = [
-      {
-        title: {
-          $regex: params.query,
-          $options: "i",
-        },
-      },
-      {
-        description: {
-          $regex: params.query,
-          $options: "i",
-        },
-      },
-    ];
+class TaskRepository extends BaseRepository<ITask> {
+  constructor() {
+    super(Task);
   }
 
-  const [tasks, total] = await Promise.all([
-    Task.find(filters)
-      .select("_id title description start_date end_date priority is_completed")
-      .sort(params.sort)
-      .skip(params.skip)
-      .limit(params.limit)
-      .lean<ITaskRepositoryResult[]>()
-      .exec(),
-    Task.countDocuments(filters),
-  ]);
+  async insertTask(payload: IPayloadRepository): Promise<ITask> {
+    const data = {
+      user_id: new Types.ObjectId(payload.userId),
+      title: payload.title,
+      description: payload.description,
+      start_date: new Date(payload.startDate),
+      end_date: new Date(payload.endDate),
+      priority: payload.priority,
+      size: payload.size,
+    };
 
-  return {
-    tasks,
-    total,
-  };
-};
+    return this.create(data);
+  }
 
-export const softDeleteTaskByIdandUserId = async (
-  taskId: string,
-  userId: string,
-): Promise<boolean> => {
-  const result = await Task.updateOne(
-    {
+  async updateTaskByIdAndUserId(
+    payload: IPayloadRepository,
+  ): Promise<ITask | null> {
+    const filter: FilterQuery<ITask> = {
+      _id: payload.taskId,
+      user_id: payload.userId,
+      deleted_at: null,
+    };
+    const update: UpdateQuery<ITask> = {
+      $set: {
+        title: payload.title,
+        description: payload.description,
+        start_date: payload.startDate,
+        end_date: payload.endDate,
+        priority: payload.priority,
+        size: payload.size,
+      },
+    };
+    const options: QueryOptions = {
+      new: true,
+      runValidators: true,
+    };
+
+    return databaseLogger(
+      () =>
+        this.model
+          .findOneAndUpdate(filter, update, options)
+          .select(
+            "_id title description start_date end_date priority is_completed size",
+          )
+          .lean<ITask>()
+          .exec(),
+      `${this.model.modelName}.updateTaskByIdAndUserId`,
+    );
+  }
+
+  async findOneTask(
+    taskId: string,
+    userId: string,
+    deletedAt: boolean,
+  ): Promise<ITask | null> {
+    const filter: FilterQuery<ITask> = {
+      _id: taskId,
+      user_id: userId,
+      deleted_at: !deletedAt
+        ? null
+        : {
+            $ne: null,
+          },
+    };
+
+    return this.findOne(filter);
+  }
+
+  async findTasksByUserId(
+    userId: string,
+    params: IGetTaskRepositoryParams,
+    type: "completed" | "pending" | "all",
+    deletedAt = false,
+  ): Promise<IGetTaskRepositoryResult> {
+    const filter: FilterQuery<ITask> = {
+      user_id: userId,
+      deleted_at: deletedAt ? { $ne: null } : null,
+      ...(type === "completed" && { is_completed: true }),
+      ...(type === "pending" && { is_completed: false }),
+    };
+
+    if (params.query) {
+      filter.$or = [
+        { title: { $regex: params.query, $options: "i" } },
+        { description: { $regex: params.query, $options: "i" } },
+      ];
+    }
+
+    const [tasks, total] = await Promise.all([
+      databaseLogger(
+        () =>
+          this.model
+            .find(filter)
+            .select(
+              "_id title description start_date end_date priority is_completed",
+            )
+            .sort(params.sort)
+            .skip(params.skip)
+            .limit(params.limit)
+            .lean<ITaskRepositoryResult[]>()
+            .exec(),
+        `${this.model.modelName}.find tasks ${type} Detetd At ${deletedAt}`,
+      ),
+
+      databaseLogger(
+        () => this.model.countDocuments(filter),
+        `${this.model.modelName}.count tasks ${type} Detetd At ${deletedAt}`,
+      ),
+    ]);
+
+    return { tasks, total };
+  }
+
+  async findTasksStatistics(userId: string): Promise<{
+    totalItems: number;
+    trashItems: number;
+    activeItems: number;
+    usedBytes: number;
+  }> {
+    const [totalItems, trashItems, activeItems, storageResult] =
+      await Promise.all([
+        databaseLogger(
+          () => this.model.countDocuments({ user_id: userId }),
+          `${this.model.modelName}.count total items`,
+        ),
+        databaseLogger(
+          () =>
+            this.model.countDocuments({
+              user_id: userId,
+              deleted_at: { $ne: null },
+            }),
+          `${this.model.name}.count trash items`,
+        ),
+        databaseLogger(
+          () =>
+            this.model.countDocuments({ user_id: userId, deleted_at: null }),
+          `${this.model.name}.count active items`,
+        ),
+        databaseLogger(
+          () =>
+            this.model.aggregate<{ totalSize: number }>([
+              {
+                $match: {
+                  user_id: userId,
+                },
+              },
+              {
+                $group: {
+                  _id: null,
+                  totalSize: {
+                    $sum: "$size",
+                  },
+                },
+              },
+            ]),
+          `${this.model.modelName}.aggregate user bytes`,
+        ),
+      ]);
+
+    return {
+      totalItems,
+      trashItems,
+      activeItems,
+      usedBytes: storageResult[0]?.totalSize ?? 0,
+    };
+  }
+
+  async softDeleteTask(taskId: string, userId: string): Promise<boolean> {
+    const filter: FilterQuery<ITask> = {
       _id: taskId,
       user_id: userId,
       deleted_at: null,
-    },
-    {
+    };
+    const update: UpdateQuery<ITask> = {
       $set: {
         deleted_at: new Date(),
       },
-    },
-  );
+    };
 
-  return result.modifiedCount > 0;
-};
+    const result = await this.updateOne(filter, update);
 
-export const restoreTaskByIdandUserId = async (
-  taskId: string,
-  userId: string,
-): Promise<boolean> => {
-  const result = await Task.updateOne(
-    {
+    return result.modifiedCount > 0;
+  }
+
+  async hardDeleteOne(taskId: string, userId: string): Promise<boolean> {
+    const filter: FilterQuery<ITask> = {
       _id: taskId,
       user_id: userId,
       deleted_at: {
         $ne: null,
       },
-    },
-    {
+    };
+
+    const result = await this.deleteOne(filter);
+
+    return result.deletedCount > 0;
+  }
+
+  async hardDeleteMany(userId: string): Promise<number> {
+    const filter: FilterQuery<ITask> = {
+      user_id: userId,
+      deleted_at: {
+        $ne: null,
+      },
+    };
+
+    const result = await this.deleteMany(filter);
+
+    return result.deletedCount;
+  }
+
+  async restoreTask(taskId: string, userId: string): Promise<boolean> {
+    const filter: FilterQuery<ITask> = {
+      _id: taskId,
+      user_id: userId,
+      deleted_at: {
+        $ne: null,
+      },
+    };
+    const update: UpdateQuery<ITask> = {
       $set: {
         deleted_at: null,
       },
-    },
-  );
+    };
 
-  return result.modifiedCount > 0;
-};
+    const result = await this.updateOne(filter, update);
 
-export const updateStatusTaskByIdAndUserId = async (
-  taskId: string,
-  userId: string,
-  isCompleted: boolean,
-): Promise<boolean> => {
-  const result = await Task.updateOne(
-    {
+    return result.modifiedCount > 0;
+  }
+
+  async updateStatusTask(
+    taskId: string,
+    userId: string,
+    isCompleted: boolean,
+  ): Promise<boolean> {
+    const filter: FilterQuery<ITask> = {
       _id: taskId,
       user_id: userId,
       deleted_at: null,
-    },
-    {
+    };
+    const update: UpdateQuery<ITask> = {
       $set: {
         is_completed: isCompleted,
       },
-    },
-  );
+    };
 
-  return result.matchedCount > 0;
-};
+    const result = await this.updateOne(filter, update);
 
-export const findTasksByUserIdStatus = async (
-  params: IGetTaskRepositoryParams,
-  type: string,
-): Promise<IGetTaskRepositoryResult> => {
-  const filters: Record<string, unknown> = {
-    user_id: params.userId,
-    deleted_at: null,
-    is_completed: type === "complete" ? true : false,
-  };
-
-  if (params.query) {
-    filters.$or = [
-      {
-        title: {
-          $regex: params.query,
-          $options: "i",
-        },
-      },
-      {
-        description: {
-          $regex: params.query,
-          $options: "i",
-        },
-      },
-    ];
+    return result.modifiedCount > 0;
   }
+}
 
-  const [tasks, total] = await Promise.all([
-    Task.find(filters)
-      .select("_id title description start_date end_date priority is_completed")
-      .sort(params.sort)
-      .skip(params.skip)
-      .limit(params.limit)
-      .lean<ITaskRepositoryResult[]>()
-      .exec(),
-    Task.countDocuments(filters),
-  ]);
-
-  return {
-    tasks,
-    total,
-  };
-};
-
-export const findTrashTaskByUserId = async (
-  params: IGetTaskRepositoryParams,
-): Promise<IGetTaskRepositoryResult> => {
-  const filters: Record<string, unknown> = {
-    user_id: params.userId,
-    deleted_at: {
-      $ne: null,
-    },
-  };
-
-  if (params.query) {
-    filters.$or = [
-      {
-        title: {
-          $regex: params.query,
-          $options: "i",
-        },
-      },
-      {
-        description: {
-          $regex: params.query,
-          $options: "i",
-        },
-      },
-    ];
-  }
-
-  const [tasks, total] = await Promise.all([
-    Task.find(filters)
-      .select("_id title description start_date end_date priority is_completed")
-      .sort(params.sort)
-      .skip(params.skip)
-      .limit(params.limit)
-      .lean<ITaskRepositoryResult[]>()
-      .exec(),
-    Task.countDocuments(filters),
-  ]);
-
-  return {
-    tasks,
-    total,
-  };
-};
-
-export const getTaskStatisticsByUserId = async (
-  userId: string,
-): Promise<{
-  totalItems: number;
-  trashItems: number;
-  activeItems: number;
-  usedBytes: number;
-}> => {
-  const objectUserId = new mongoose.Types.ObjectId(userId);
-  const [totalItems, trashItems, activeItems, storageResult] =
-    await Promise.all([
-      // total items
-      Task.countDocuments({
-        user_id: objectUserId,
-      }),
-      // trash items
-      Task.countDocuments({
-        user_id: objectUserId,
-        deleted_at: {
-          $ne: null,
-        },
-      }),
-      // active items
-      Task.countDocuments({
-        user_id: objectUserId,
-        deleted_at: null,
-      }),
-      // use Bytes
-      Task.aggregate<{ totalSize: number }>([
-        {
-          $match: {
-            user_id: objectUserId,
-          },
-        },
-        {
-          $group: {
-            _id: null,
-            totalSize: {
-              $sum: "$size",
-            },
-          },
-        },
-      ]),
-    ]);
-
-  return {
-    totalItems,
-    trashItems,
-    activeItems,
-    usedBytes: storageResult[0]?.totalSize ?? 0,
-  };
-};
-
-export const hardDeleteTaskByIdAndUserId = async (
-  taskId: string,
-  userId: string,
-): Promise<boolean> => {
-  const result = await Task.deleteOne({
-    _id: taskId,
-    user_id: userId,
-    deleted_at: {
-      $ne: null,
-    },
-  });
-
-  return result.deletedCount > 0;
-};
-
-export const deleteAllTrashTasksByUserId = async (
-  userId: string,
-): Promise<number> => {
-  const result = await Task.deleteMany({
-    user_id: userId,
-    deleted_at: {
-      $ne: null,
-    },
-  });
-
-  return result.deletedCount;
-};
+export default new TaskRepository();
