@@ -4,11 +4,13 @@ export interface IUpdateProfilePayload {
 }
 
 export interface IUpdateProfileResult {
-  full_name: string;
+  full_name?: string;
   pending_mail?: string | null;
   activationCode?: string | null;
   is_active?: boolean;
   refreshToken?: string | null;
+  profile_picture?: string | null;
+  profile_picture_id?: string | null;
 }
 
 export interface IResultDataProfile {

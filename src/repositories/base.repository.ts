@@ -11,15 +11,20 @@ abstract class BaseRepository<T> {
     );
   }
 
-  async findById(id: string) {
+  async findById(id: string, select?: string) {
     if (!Types.ObjectId.isValid(id)) {
       return null;
     }
 
-    return databaseLogger(
-      () => this.model.findById(id).exec(),
-      `${this.model.modelName}.findById`,
-    );
+    return databaseLogger(() => {
+      const query = this.model.findById(id);
+
+      if (select) {
+        query.select(select);
+      }
+
+      return query.exec();
+    }, `${this.model.modelName}.findById`);
   }
 
   async create(data: Partial<T>) {

@@ -6,13 +6,6 @@ import {
   IResultDataProfile,
   IUpdateProfileResult,
 } from "../interfaces/profile.interface";
-import {
-  findUserProfileById,
-  findUserProfileForUpdate,
-  findUserByEmailExceptId,
-  updateUserProfileById,
-} from "../repositories/profile.repository";
-import { findUserById } from "../repositories/auth.repository";
 import { VERIFICATION_HOST } from "../utils/env";
 import validationId from "../helpers/validationId.helper";
 import { normalizeEmail } from "../helpers/auth.helper";
@@ -21,6 +14,7 @@ import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
 import uploadToCloudinary from "../utils/uploadToCloudinary";
 import deleteFromCloudinary from "../utils/deleteFromCloudinary";
 import { logger } from "../app/logging";
+import profileRepository from "../repositories/profile.repository";
 
 export const getProfile = async (
   id: string,
@@ -31,7 +25,9 @@ export const getProfile = async (
       throw appError(validatedId.message, 400);
     }
 
-    const userProfile = await findUserProfileById(validatedId.value);
+    const userProfile = await profileRepository.findUserProfile(
+      validatedId.value,
+    );
 
     if (!userProfile) {
       throw appError("User not found", 404);
@@ -54,73 +50,73 @@ export const updateProfile = async (
   id: string,
   body: IUpdateProfilePayload,
 ): Promise<IResponseSucess<IResultDataProfile>> => {
-  try {
-    const validatedId = validationId(id);
-    if (!validatedId.valid) {
-      throw appError(validatedId.message, 400);
-    }
+  const validatedId = validationId(id);
 
-    const user = await findUserProfileForUpdate(validatedId.value);
+  if (!validatedId.valid) {
+    throw appError(validatedId.message, 400);
+  }
 
-    if (!user) {
-      throw appError("User not found", 404);
-    }
+  const user = await profileRepository.findUserProfile(validatedId.value);
 
-    const fullName = body.fullName.trim();
-    const email = normalizeEmail(body.email);
+  if (!user) {
+    throw appError("User not found", 404);
+  }
 
-    const existingEmail = await findUserByEmailExceptId(email, user.id);
+  const updateData: IUpdateProfileResult = {};
+
+  if (body.fullName !== undefined) {
+    updateData.full_name = body.fullName.trim();
+  }
+
+  const email =
+    body.email !== undefined ? normalizeEmail(body.email) : undefined;
+
+  const isEmailChanged = email !== undefined && email !== user.email;
+
+  if (isEmailChanged && email) {
+    const existingEmail = await profileRepository.isEmailExists(email, user.id);
 
     if (existingEmail) {
       throw appError("Email already registered", 400);
     }
 
-    const isEmailChanged = email !== user.email;
+    const emailChangeCode = crypto.randomBytes(32).toString("hex");
 
-    const updateData: IUpdateProfileResult = {
-      full_name: fullName,
-    };
+    const verificationLink = `${VERIFICATION_HOST}/api/auth/reactivate?code=${emailChangeCode}`;
 
-    if (isEmailChanged) {
-      const emailChangeCode = crypto.randomBytes(32).toString("hex");
-      const verificationLink = `${VERIFICATION_HOST}/api/auth/reactivate?code=${emailChangeCode}`;
+    updateData.pending_mail = email;
+    updateData.activationCode = emailChangeCode;
+    updateData.is_active = false;
+    updateData.refreshToken = null;
 
-      updateData.pending_mail = email;
-      updateData.activationCode = emailChangeCode;
-      updateData.is_active = false;
-      updateData.refreshToken = null;
-
-      await sendReverifyEmail({
-        fullName: fullName,
-        currentEmail: user.email,
-        newEmail: email,
-        verificationLink: verificationLink,
-      });
-    }
-
-    const updatedUser = await updateUserProfileById(user.id, updateData);
-
-    if (!updatedUser) {
-      throw appError("User not found", 404);
-    }
-
-    const payload = {
-      fullName: updatedUser.full_name,
-      email: updatedUser.email,
-      profilePicture: updatedUser.profile_picture ?? null,
-      profilePictureId: updatedUser.profile_picture_id ?? null,
-      requireRelogin: isEmailChanged,
-    };
-
-    return responseSuccess(
-      isEmailChanged
-        ? "Verification email sent to your new email address"
-        : "Update profile successfully",
-      payload,
-    );
-  } catch (error) {
-    throw error;
+    await sendReverifyEmail({
+      fullName: updateData.full_name ?? user.full_name,
+      currentEmail: user.email,
+      newEmail: email,
+      verificationLink,
+    });
   }
+
+  const updatedUser = await profileRepository.updateUser(user.id, updateData);
+
+  if (!updatedUser) {
+    throw appError("User not found", 404);
+  }
+
+  const payload = {
+    fullName: updatedUser.full_name,
+    email: updatedUser.email,
+    profilePicture: updatedUser.profile_picture ?? null,
+    profilePictureId: updatedUser.profile_picture_id ?? null,
+    requireRelogin: isEmailChanged,
+  };
+
+  return responseSuccess(
+    isEmailChanged
+      ? "Verification email sent to your new email address"
+      : "Update profile successfully",
+    payload,
+  );
 };
 
 export const updateProfilePicture = async (
@@ -137,7 +133,7 @@ export const updateProfilePicture = async (
       throw appError("Profile picture is required", 400);
     }
 
-    const user = await findUserById(validatedId.value);
+    const user = await profileRepository.findUserProfile(validatedId.value);
     if (!user) {
       throw appError("User not found", 404);
     }

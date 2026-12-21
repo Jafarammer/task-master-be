@@ -1,122 +1,85 @@
+import { FilterQuery, UpdateQuery, QueryOptions, Types } from "mongoose";
+import databaseLogger from "../middleware/databaseLogger";
+import BaseRepository from "./base.repository";
 import User, { IUser } from "../models/user.model";
 import {
   IProfileRepositoryResult,
   IUpdateProfileResult,
 } from "../interfaces/profile.interface";
-import databaseLogger from "../middleware/databaseLogger";
 
-export const findUserProfileById = async (
-  id: string,
-): Promise<IProfileRepositoryResult | null> => {
-  return await databaseLogger(
-    () =>
-      User.findById(id)
-        .select("full_name email profile_picture profile_picture_id -_id")
-        .lean<IProfileRepositoryResult>()
-        .exec(),
-    "Find user profile by id",
-  );
-};
-
-export const findUserProfileForUpdate = async (
-  id: string,
-): Promise<IProfileRepositoryResult | null> => {
-  const user = await databaseLogger(
-    () =>
-      User.findById(id)
-        .select(
-          "_id full_name email profile_picture pending_mail activationCode is_active refreshToken",
-        )
-        .lean()
-        .exec(),
-    "User update profile",
-  );
-
-  if (!user) {
-    return null;
+class ProfileRepository extends BaseRepository<IUser> {
+  constructor() {
+    super(User);
   }
 
-  return {
-    id: user._id.toString(),
-    full_name: user.full_name,
-    email: user.email,
-    profile_picture: user.profile_picture ?? null,
-  };
-};
+  async findUserProfile(id: string): Promise<IProfileRepositoryResult | null> {
+    const select = "_id full_name email profile_picture profile_picture_id";
 
-export const findUserByEmailExceptId = async (
-  email: string,
-  userId: string,
-): Promise<boolean> => {
-  const user = await databaseLogger(
-    () =>
-      User.exists({
-        email,
-        _id: {
-          $ne: userId,
-        },
-      }),
-    "Find user by email and id",
-  );
+    const result = await this.findById(id, select);
 
-  return Boolean(user);
-};
+    if (!result) {
+      return null;
+    }
 
-export const updateUserProfileById = async (
-  id: string,
-  payload: IUpdateProfileResult,
-): Promise<IProfileRepositoryResult | null> => {
-  const updatedUser = await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(
-        id,
-        {
-          $set: payload,
-        },
-        {
-          new: true,
-          runValidators: true,
-        },
-      )
-        .select("_id full_name email profile_picture profile_picture_id")
-        .lean()
-        .exec(),
-    "Update user profile by id",
-  );
-
-  if (!updatedUser) {
-    return null;
+    return {
+      id: result._id.toString(),
+      full_name: result.full_name,
+      email: result.email,
+      profile_picture: result.profile_picture ?? null,
+      profile_picture_id: result.profile_picture_id ?? null,
+    };
   }
 
-  return {
-    id: updatedUser._id.toString(),
-    full_name: updatedUser.full_name,
-    email: updatedUser.email,
-    profile_picture: updatedUser.profile_picture ?? null,
-    profile_picture_id: updatedUser.profile_picture_id ?? null,
-  };
-};
+  async isEmailExists(email: string, userId: string): Promise<boolean> {
+    const filter: FilterQuery<IUser> = {
+      email: email,
+      _id: {
+        $ne: userId,
+      },
+    };
 
-export const updateProfilePictureById = async (
-  id: string,
-  profilePicture: string,
-  profilePictureId: string,
-): Promise<IUser | null> => {
-  return await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(
-        id,
-        {
-          $set: {
-            profile_picture: profilePicture,
-            profile_picture_id: profilePictureId,
-          },
-        },
-        {
-          new: true,
-          runValidators: true,
-        },
-      ),
-    "User update photo profile by id",
-  );
-};
+    const user = await databaseLogger(
+      () => this.model.exists(filter),
+      `${this.model.modelName}.isEmailExists`,
+    );
+
+    return Boolean(user);
+  }
+
+  async updateUser(
+    userId: string,
+    payload: IUpdateProfileResult,
+  ): Promise<IProfileRepositoryResult | null> {
+    const update: UpdateQuery<IUser> = {
+      $set: payload,
+    };
+
+    const options: QueryOptions = {
+      new: true,
+      runValidators: true,
+    };
+
+    const userUpdated = await databaseLogger(
+      () =>
+        this.model
+          .findByIdAndUpdate(userId, update, options)
+          .select("_id full_name email profile_picture profile_picture_id")
+          .exec(),
+      `${this.model.modelName}.update user`,
+    );
+
+    if (!userUpdated) {
+      return null;
+    }
+
+    return {
+      id: userUpdated._id.toString(),
+      full_name: userUpdated.full_name,
+      email: userUpdated.email,
+      profile_picture: userUpdated.profile_picture ?? null,
+      profile_picture_id: userUpdated.profile_picture_id ?? null,
+    };
+  }
+}
+
+export default new ProfileRepository();

@@ -2,9 +2,12 @@ import { z } from "zod";
 
 export const updateProfileValidation = z
   .object({
-    fullName: z.string({ error: "Full name is required" }),
-    email: z
-      .string({ error: "Email is required" })
-      .email("Email format not valid"),
+    fullName: z.string().trim().min(1, "Full name cannot be empty").optional(),
+
+    email: z.string().trim().email("Email format not valid").optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (data) => Object.keys(data).length > 0,
+    "At least one field must be provided",
+  );
