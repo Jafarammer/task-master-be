@@ -15,8 +15,6 @@ import {
   handleChangePassword,
   handleForgotPassword,
   handleResetPassword,
-  handleRefreshToken,
-  handleLogout,
 } from "../controllers/auth.controller";
 
 import { authToken } from "../middleware/authMiddleware";
@@ -25,8 +23,6 @@ const router = Router();
 
 router.post("/login", validationHandler(loginValidation), handleLogin);
 router.post("/register", validationHandler(registerValidation), handleRegister);
-router.post("/logout", handleLogout);
-router.post("/refresh-token", handleRefreshToken);
 
 router.get("/activate", activateAccount);
 router.get("/reactivate", reActivateAccount);

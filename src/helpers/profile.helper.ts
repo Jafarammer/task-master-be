@@ -1,4 +1,5 @@
 import type { UploadApiResponse } from "cloudinary";
+import { IUpdateProfileData } from "../interfaces/profile.interface";
 import appError from "../utils/appError";
 import { logger } from "../app/logging";
 import deleteFromCloudinary from "../utils/deleteFromCloudinary";
@@ -8,13 +9,16 @@ export const updateProfilePictureHelper = async (
   userId: string,
   result: UploadApiResponse,
 ) => {
-  const dataUpdate = {
-    profile_picture: result.secure_url,
-    profile_picture_id: result.public_id,
+  const dataUpdate: IUpdateProfileData = {
+    profilePicture: result.secure_url,
+    profilePictureId: result.public_id,
   };
 
   try {
-    const updatedUser = await profileRepository.updateUser(userId, dataUpdate);
+    const updatedUser = await profileRepository.updateProfile(
+      userId,
+      dataUpdate,
+    );
     if (!updatedUser) {
       throw appError("Failed to update profile picture", 500);
     }

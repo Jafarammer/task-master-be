@@ -3,8 +3,8 @@ import databaseLogger from "../middleware/databaseLogger";
 import BaseRepository from "./base.repository";
 import User, { IUser } from "../models/user.model";
 import {
-  IProfileRepositoryResult,
-  IUpdateProfileResult,
+  IResultProfile,
+  IUpdateProfileData,
 } from "../interfaces/profile.interface";
 
 class ProfileRepository extends BaseRepository<IUser> {
@@ -12,7 +12,7 @@ class ProfileRepository extends BaseRepository<IUser> {
     super(User);
   }
 
-  async findUserProfile(id: string): Promise<IProfileRepositoryResult | null> {
+  async findUserProfile(id: string): Promise<IResultProfile | null> {
     const select = "_id full_name email profile_picture profile_picture_id";
 
     const result = await this.findById(id, select);
@@ -23,10 +23,10 @@ class ProfileRepository extends BaseRepository<IUser> {
 
     return {
       id: result._id.toString(),
-      full_name: result.full_name,
+      fullName: result.full_name,
       email: result.email,
-      profile_picture: result.profile_picture ?? null,
-      profile_picture_id: result.profile_picture_id ?? null,
+      profilePicture: result.profile_picture ?? null,
+      profilePictureId: result.profile_picture_id ?? null,
     };
   }
 
@@ -46,38 +46,79 @@ class ProfileRepository extends BaseRepository<IUser> {
     return Boolean(user);
   }
 
-  async updateUser(
+  async updateProfile(
     userId: string,
-    payload: IUpdateProfileResult,
-  ): Promise<IProfileRepositoryResult | null> {
+    payload: IUpdateProfileData,
+  ): Promise<IResultProfile | null> {
+    const user = await this.findById(userId);
+
+    if (!user) {
+      return null;
+    }
+
+    const updateData: Partial<IUser> = {};
+
+    if (payload.fullName !== undefined && payload.fullName !== user.full_name) {
+      updateData.full_name = payload.fullName;
+    }
+
+    if (payload.pendingMail !== undefined) {
+      updateData.pending_mail = payload.pendingMail;
+    }
+
+    if (payload.isActive !== undefined && payload.isActive !== user.is_active) {
+      updateData.is_active = payload.isActive;
+    }
+
+    if (payload.activationCode !== undefined) {
+      updateData.activation_code = payload.activationCode;
+    }
+
+    if (payload.refreshToken !== undefined) {
+      updateData.refresh_token = payload.refreshToken;
+    }
+
+    if (
+      payload.profilePicture !== undefined &&
+      payload.profilePicture !== user.profile_picture
+    ) {
+      updateData.profile_picture = payload.profilePicture;
+      updateData.profile_picture_id = payload.profilePictureId;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return {
+        id: user._id.toString(),
+        fullName: user.full_name,
+        email: user.email,
+        profilePicture: user.profile_picture,
+        profilePictureId: user.profile_picture_id,
+      };
+    }
+
     const update: UpdateQuery<IUser> = {
-      $set: payload,
+      $set: updateData,
     };
 
     const options: QueryOptions = {
-      new: true,
       runValidators: true,
     };
 
-    const userUpdated = await databaseLogger(
-      () =>
-        this.model
-          .findByIdAndUpdate(userId, update, options)
-          .select("_id full_name email profile_picture profile_picture_id")
-          .exec(),
+    const result = await databaseLogger(
+      () => this.model.findByIdAndUpdate(userId, update, options).exec(),
       `${this.model.modelName}.update user profile`,
     );
 
-    if (!userUpdated) {
+    if (!result) {
       return null;
     }
 
     return {
-      id: userUpdated._id.toString(),
-      full_name: userUpdated.full_name,
-      email: userUpdated.email,
-      profile_picture: userUpdated.profile_picture ?? null,
-      profile_picture_id: userUpdated.profile_picture_id ?? null,
+      id: result._id.toString(),
+      fullName: result.full_name,
+      email: result.email,
+      profilePicture: result.profile_picture,
+      profilePictureId: result.profile_picture_id,
     };
   }
 }

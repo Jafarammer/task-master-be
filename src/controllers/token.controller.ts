@@ -44,6 +44,8 @@ export const handleLogout = async (
     const token = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
     const result = await tokenService.logout(token);
 
+    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, clearRefreshTokenCookieOptions);
+
     return res.status(200).json(result);
   } catch (error) {
     next(error);

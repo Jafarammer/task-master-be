@@ -6,37 +6,8 @@ import { CLIENT_HOST } from "../utils/env";
 import {
   REFRESH_TOKEN_COOKIE_NAME,
   refreshTokenCookieOptions,
-  clearRefreshTokenCookieOptions,
 } from "../app/cookie";
 import * as authService from "../services/auth.service";
-
-export const handleRefreshToken = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const newTokenPair = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
-    const result = await authService.refreshAccessTokenService(newTokenPair);
-
-    if (!result.data) {
-      throw appError("Authentication data not found", 500);
-    }
-
-    const { refreshToken, ...data } = result.data;
-
-    res.cookie(
-      REFRESH_TOKEN_COOKIE_NAME,
-      refreshToken,
-      refreshTokenCookieOptions,
-    );
-
-    return res.status(200).json({ ...result, data });
-  } catch (error) {
-    res.clearCookie(REFRESH_TOKEN_COOKIE_NAME, clearRefreshTokenCookieOptions);
-    next(error);
-  }
-};
 
 export const handleLogin = async (
   req: Request,
@@ -171,21 +142,6 @@ export const handleResetPassword = async (
   try {
     const body = req.body;
     const result = await authService.resetPassword(body);
-    return res.status(200).json(result);
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const handleLogout = async (
-  req: Request,
-  res: Response,
-  next: NextFunction,
-) => {
-  try {
-    const token = req.cookies?.[REFRESH_TOKEN_COOKIE_NAME];
-    const result = await authService.logOutUser(token);
-
     return res.status(200).json(result);
   } catch (error) {
     next(error);

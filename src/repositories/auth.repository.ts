@@ -100,7 +100,7 @@ class AuthRespository extends BaseRepository<IUser> {
 
     if (payload.password !== undefined) {
       updateData.password = payload.password;
-      updateData.refreshToken = null;
+      updateData.refresh_token = null;
       updateData.reset_password_token = null;
       updateData.reset_password_expired = null;
     }
@@ -115,7 +115,7 @@ class AuthRespository extends BaseRepository<IUser> {
 
     if (payload.isActive !== undefined) {
       updateData.is_active = payload.isActive;
-      updateData.activationCode = null;
+      updateData.activation_code = null;
     }
 
     if (payload.pendingMail !== undefined) {

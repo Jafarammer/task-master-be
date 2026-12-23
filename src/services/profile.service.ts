@@ -2,9 +2,9 @@ import crypto from "crypto";
 import sendReverifyEmail from "../mail/sendReverifyEmail";
 import { updateProfilePictureHelper } from "../helpers/profile.helper";
 import {
-  IUpdateProfilePayload,
-  IResultDataProfile,
-  IUpdateProfileResult,
+  IResultProfile,
+  IUpdateProfileData,
+  IPayloadUserProfile,
 } from "../interfaces/profile.interface";
 import { VERIFICATION_HOST } from "../utils/env";
 import validationId from "../helpers/validationId.helper";
@@ -18,7 +18,7 @@ import profileRepository from "../repositories/profile.repository";
 
 export const getProfile = async (
   id: string,
-): Promise<IResponseSucess<IResultDataProfile>> => {
+): Promise<IResponseSucess<IResultProfile>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
@@ -33,14 +33,7 @@ export const getProfile = async (
       throw appError("User not found", 404);
     }
 
-    const payload = {
-      fullName: userProfile.full_name,
-      email: userProfile.email,
-      profilePicture: userProfile.profile_picture ?? null,
-      profilePictureId: userProfile.profile_picture_id ?? null,
-    };
-
-    return responseSuccess("Fetch profile successfully", payload);
+    return responseSuccess("Fetch profile successfully", userProfile);
   } catch (error) {
     throw error;
   }
@@ -48,8 +41,8 @@ export const getProfile = async (
 
 export const updateProfile = async (
   id: string,
-  body: IUpdateProfilePayload,
-): Promise<IResponseSucess<IResultDataProfile>> => {
+  body: IPayloadUserProfile,
+): Promise<IResponseSucess<IResultProfile>> => {
   const validatedId = validationId(id);
 
   if (!validatedId.valid) {
@@ -62,10 +55,10 @@ export const updateProfile = async (
     throw appError("User not found", 404);
   }
 
-  const updateData: IUpdateProfileResult = {};
+  const updateData: IUpdateProfileData = {};
 
   if (body.fullName !== undefined) {
-    updateData.full_name = body.fullName.trim();
+    updateData.fullName = body.fullName.trim();
   }
 
   const email =
@@ -84,30 +77,36 @@ export const updateProfile = async (
 
     const verificationLink = `${VERIFICATION_HOST}/api/auth/reactivate?code=${emailChangeCode}`;
 
-    updateData.pending_mail = email;
+    updateData.pendingMail = email;
     updateData.activationCode = emailChangeCode;
-    updateData.is_active = false;
+    updateData.isActive = false;
     updateData.refreshToken = null;
 
     await sendReverifyEmail({
-      fullName: updateData.full_name ?? user.full_name,
+      fullName: updateData.fullName ?? user.fullName,
       currentEmail: user.email,
       newEmail: email,
       verificationLink,
     });
   }
 
-  const updatedUser = await profileRepository.updateUser(user.id, updateData);
+  const resultUpdate = await profileRepository.updateProfile(
+    user.id,
+    updateData,
+  );
 
-  if (!updatedUser) {
+  if (!resultUpdate) {
     throw appError("User not found", 404);
   }
 
   const payload = {
-    fullName: updatedUser.full_name,
-    email: updatedUser.email,
-    profilePicture: updatedUser.profile_picture ?? null,
-    profilePictureId: updatedUser.profile_picture_id ?? null,
+    id: isEmailChanged ? "" : resultUpdate.id,
+    fullName: isEmailChanged ? "" : resultUpdate.fullName,
+    email: isEmailChanged ? "" : resultUpdate.email,
+    profilePicture: isEmailChanged ? "" : (resultUpdate.profilePicture ?? null),
+    profilePictureId: isEmailChanged
+      ? ""
+      : (resultUpdate.profilePictureId ?? null),
     requireRelogin: isEmailChanged,
   };
 
@@ -122,7 +121,7 @@ export const updateProfile = async (
 export const updateProfilePicture = async (
   id: string,
   file?: Express.Multer.File,
-): Promise<IResponseSucess<IResultDataProfile>> => {
+): Promise<IResponseSucess<IResultProfile>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
@@ -138,7 +137,7 @@ export const updateProfilePicture = async (
       throw appError("User not found", 404);
     }
 
-    const oldPublicId = user.profile_picture_id;
+    const oldPublicId = user.profilePictureId;
 
     const uploadResult = await uploadToCloudinary(file);
 
@@ -151,10 +150,11 @@ export const updateProfilePicture = async (
     }
 
     const payload = {
-      fullName: updatedUser.full_name,
+      id: updatedUser.id,
+      fullName: updatedUser.fullName,
       email: updatedUser.email,
-      profilePicture: updatedUser.profile_picture ?? null,
-      profilePictureId: updatedUser.profile_picture_id ?? null,
+      profilePicture: updatedUser.profilePicture ?? null,
+      profilePictureId: updatedUser.profilePictureId ?? null,
     };
 
     return responseSuccess("Profile picture updated successfully", payload);

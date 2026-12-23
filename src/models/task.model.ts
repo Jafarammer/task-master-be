@@ -13,8 +13,8 @@ export interface ITask extends Document {
   is_completed: boolean;
   deleted_at: Date | null;
   size: number;
-  createdAt: Date;
-  updatedAt: Date;
+  created_at: Date;
+  updated_at: Date;
 }
 
 const taskSchema = new Schema<ITask>(
@@ -66,7 +66,10 @@ const taskSchema = new Schema<ITask>(
     },
   },
   {
-    timestamps: true,
+    timestamps: {
+      createdAt: "created_at",
+      updatedAt: "updated_at",
+    },
   },
 );
 
