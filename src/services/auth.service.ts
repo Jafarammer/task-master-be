@@ -9,11 +9,6 @@ import {
   IUpdateUserAuth,
   IPayloadUser,
 } from "../interfaces/auth.interface";
-import {
-  createRefreshTokenRepository,
-  deleteRefreshTokenRepository,
-  findRefreshTokenRepository,
-} from "../repositories/refresh-token.repository";
 import sendRegistrationEmail from "../mail/sendRegistrationEmail";
 import sendForgotPasswordEmail from "../mail/sendForgotPasswordEmail";
 import { CLIENT_HOST, VERIFICATION_HOST } from "../utils/env";
@@ -33,6 +28,8 @@ import {
 import appError from "../utils/appError";
 import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
 import authRepository from "../repositories/auth.repository";
+import refreshTokenRepository from "../repositories/refreshToken.repository";
+import { IRefreshTokenPayload } from "../interfaces/refreshToken.interface";
 
 const REFRESH_TOKEN_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -48,7 +45,12 @@ export const createTokenPairService = async (
 
   const expiresAt = new Date(Date.now() + REFRESH_TOKEN_DURATION_MS);
 
-  await createRefreshTokenRepository({ userId, tokenHash, expiresAt });
+  const newData: IRefreshTokenPayload = {
+    tokenHash: tokenHash,
+    expiresAt: expiresAt,
+  };
+
+  await refreshTokenRepository.insertRefreshToken(userId, newData);
 
   return {
     accessToken,
@@ -71,7 +73,8 @@ export const refreshAccessTokenService = async (
     }
 
     const tokenHash = hashToken(oldRefreshToken);
-    const storedToken = await findRefreshTokenRepository(tokenHash);
+    const storedToken =
+      await refreshTokenRepository.findRefreshToken(tokenHash);
 
     if (!storedToken) {
       throw appError("Refresh token not found or already used", 401);
@@ -80,16 +83,16 @@ export const refreshAccessTokenService = async (
     const user = await authRepository.findUserById(payload.id);
 
     if (!user) {
-      await deleteRefreshTokenRepository(tokenHash);
+      await refreshTokenRepository.deleteRefreshToken(tokenHash);
       throw appError("User not found", 404);
     }
 
     if (!user.isActive) {
-      await deleteRefreshTokenRepository(tokenHash);
+      await refreshTokenRepository.deleteRefreshToken(tokenHash);
       throw appError("Please activate your account via email", 403);
     }
 
-    await deleteRefreshTokenRepository(tokenHash);
+    await refreshTokenRepository.deleteRefreshToken(tokenHash);
 
     const { accessToken, refreshToken } = await createTokenPairService(
       user.id,
@@ -359,7 +362,7 @@ export const logOutUser = async (
     }
     const hashedToken = hashToken(refreshToken);
 
-    await deleteRefreshTokenRepository(hashedToken);
+    await refreshTokenRepository.deleteRefreshToken(hashedToken);
 
     return responseSuccess("Logout successfully");
   } catch (error) {
