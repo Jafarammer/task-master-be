@@ -1,9 +1,6 @@
-import refreshTokenRepository from "../repositories/refreshToken.repository";
+import tokenRepository from "../repositories/token.repository";
 import authRepository from "../repositories/auth.repository";
-import {
-  IRefreshTokenPayload,
-  ITokenPair,
-} from "../interfaces/refreshToken.interface";
+import { ITokenPayload, ITokenPair } from "../interfaces/token.interface";
 import { IResponseSucess, responseSuccess } from "../utils/appSuccess";
 import appError from "../utils/appError";
 import {
@@ -28,12 +25,12 @@ export const createToken = async (
 
   const expiresAt = new Date(Date.now() + REFRESH_TOKEN_DURATION_MS);
 
-  const newData: IRefreshTokenPayload = {
+  const newData: ITokenPayload = {
     tokenHash: tokenHash,
     expiresAt: expiresAt,
   };
 
-  await refreshTokenRepository.insertRefreshToken(userId, newData);
+  await tokenRepository.insertToken(userId, newData);
 
   return {
     accessToken,
@@ -57,7 +54,7 @@ export const refreshToken = async (
 
     const tokenHash = hashToken(oldToken);
 
-    const storedToken = await refreshTokenRepository.findRefreshToken(oldToken);
+    const storedToken = await tokenRepository.findToken(oldToken);
 
     if (!storedToken) {
       throw appError("Refresh token not found or already used", 401);
@@ -66,16 +63,16 @@ export const refreshToken = async (
     const user = await authRepository.findUserById(payload.id);
 
     if (!user) {
-      await refreshTokenRepository.deleteRefreshToken(tokenHash);
+      await tokenRepository.deleteToken(tokenHash);
       throw appError("User not found", 404);
     }
 
     if (!user.isActive) {
-      await refreshTokenRepository.deleteRefreshToken(tokenHash);
+      await tokenRepository.deleteToken(tokenHash);
       throw appError("Please activate your account via email", 403);
     }
 
-    await refreshTokenRepository.deleteRefreshToken(tokenHash);
+    await tokenRepository.deleteToken(tokenHash);
 
     const result = await createToken(user.id, user.email);
 
@@ -85,6 +82,22 @@ export const refreshToken = async (
     };
 
     return responseSuccess("Refresh token successfully", token);
+  } catch (error) {
+    throw error;
+  }
+};
+
+export const logout = async (token: string): Promise<IResponseSucess> => {
+  try {
+    if (!token) {
+      throw appError("Token is required", 401);
+    }
+
+    const hashedToken = hashToken(token);
+
+    await tokenRepository.deleteToken(hashedToken);
+
+    return responseSuccess("Logout successfully");
   } catch (error) {
     throw error;
   }

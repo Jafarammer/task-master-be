@@ -9,6 +9,7 @@ import requestHandler from "../middleware/requestHandler";
 
 // routes
 import authRoutes from "../routes/auth.routes";
+import tokenRoutes from "../routes/token.routes";
 import profileRoutes from "../routes/profile.routes";
 import taskRoutes from "../routes/task.routes";
 
@@ -41,6 +42,7 @@ web.use(requestHandler);
 web.use(morgan("dev"));
 
 web.use("/api/auth", authRoutes);
+web.use("/api/token", tokenRoutes);
 web.use("/api/profile", profileRoutes);
 web.use("/api/task", taskRoutes);
 
