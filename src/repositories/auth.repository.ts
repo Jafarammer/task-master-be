@@ -86,7 +86,6 @@ class AuthRespository extends BaseRepository<IUser> {
       full_name: payload.fullName,
       email: payload.email,
       password: payload.password,
-      is_active: payload.isActive,
     };
 
     await this.create(newData);

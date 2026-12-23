@@ -85,7 +85,6 @@ export const registerUser = async (
       email: data.email,
       password: hashedPassword,
       activationCode: activationCode,
-      isActive: true,
     };
 
     await authRepository.insertUser(payload);

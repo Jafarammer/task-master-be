@@ -1,15 +1,24 @@
 import crypto from "crypto";
 import jwt, { SignOptions } from "jsonwebtoken";
 import {
-  AccessTokenPayload,
-  RefreshTokenPayload,
-} from "../interfaces/auth.interface";
-import {
   JWT_SECRET,
   JWT_REFRESH_SECRET,
   JWT_ACCESS_EXPIRES_IN,
   JWT_REFRESH_EXPIRES_IN,
 } from "./env";
+
+interface AccessTokenPayload {
+  id: string;
+  email: string;
+  type: "access";
+  jti: string;
+}
+
+interface RefreshTokenPayload {
+  id: string;
+  tokenId: string;
+  type: "refresh";
+}
 
 const ACCESS_SECRET = JWT_SECRET;
 const REFRESH_SECRET = JWT_REFRESH_SECRET;

@@ -1,10 +1,14 @@
 import { Request, Response, NextFunction } from "express";
-
-import { IAccessPayload } from "../interfaces/auth.interface";
+import { JwtPayload } from "jsonwebtoken";
 import { verifyAccessToken } from "../utils/token";
 
+interface AccessPayload extends JwtPayload {
+  id: string;
+  email: string;
+}
+
 export interface AuthRequest extends Request {
-  user?: IAccessPayload;
+  user?: AccessPayload;
 }
 
 export const authToken = (
