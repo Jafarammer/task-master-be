@@ -83,11 +83,16 @@ abstract class BaseRepository<T> {
     );
   }
 
-  async findOne(filter: FilterQuery<T>) {
-    return databaseLogger(
-      () => this.model.findOne(filter).exec(),
-      `${this.model.modelName}.find one`,
-    );
+  async findOne(filter: FilterQuery<T>, select?: string) {
+    return databaseLogger(() => {
+      const query = this.model.findOne(filter);
+
+      if (select) {
+        query.select(select);
+      }
+
+      return query.exec();
+    }, `${this.model.modelName}.find one`);
   }
 }
 

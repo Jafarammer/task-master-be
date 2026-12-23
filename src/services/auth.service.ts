@@ -6,20 +6,9 @@ import {
   IForgotPasswordPayload,
   IResetPasswordPayload,
   ITokenPair,
+  IUpdateUserAuth,
+  IPayloadUser,
 } from "../interfaces/auth.interface";
-import {
-  findUserByEmail,
-  clearResetPasswordToken,
-  createUser,
-  updateUserActivation,
-  findUserByActivation,
-  updateUserReactivation,
-  findUserById,
-  updateUserPassword,
-  updateForgotPassword,
-  updateResetPassword,
-  findUserByToken,
-} from "../repositories/auth.repository";
 import {
   createRefreshTokenRepository,
   deleteRefreshTokenRepository,
@@ -43,6 +32,7 @@ import {
 } from "../helpers/auth.helper";
 import appError from "../utils/appError";
 import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
+import authRepository from "../repositories/auth.repository";
 
 const REFRESH_TOKEN_DURATION_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -87,14 +77,14 @@ export const refreshAccessTokenService = async (
       throw appError("Refresh token not found or already used", 401);
     }
 
-    const user = await findUserById(payload.id);
+    const user = await authRepository.findUserById(payload.id);
 
     if (!user) {
       await deleteRefreshTokenRepository(tokenHash);
       throw appError("User not found", 404);
     }
 
-    if (!user.is_active) {
+    if (!user.isActive) {
       await deleteRefreshTokenRepository(tokenHash);
       throw appError("Please activate your account via email", 403);
     }
@@ -102,7 +92,7 @@ export const refreshAccessTokenService = async (
     await deleteRefreshTokenRepository(tokenHash);
 
     const { accessToken, refreshToken } = await createTokenPairService(
-      user._id.toString(),
+      user.id,
       user.email,
     );
 
@@ -123,12 +113,12 @@ export const loginUser = async (
   try {
     const email = normalizeEmail(payload.email);
 
-    const user = await findUserByEmail(email);
+    const user = await authRepository.findUserByEmail(email);
 
     if (!user) {
       throw appError("Email or password is invalid", 400);
     }
-    if (!user.is_active) {
+    if (!user.isActive) {
       throw appError("Please activate your account via email", 403);
     }
 
@@ -139,7 +129,7 @@ export const loginUser = async (
     }
 
     const { accessToken, refreshToken } = await createTokenPairService(
-      user._id.toString(),
+      user.id,
       user.email,
     );
 
@@ -148,43 +138,45 @@ export const loginUser = async (
       refreshToken,
     };
 
-    return responseSuccess(`Welcome ${user.full_name}`, token);
+    return responseSuccess(`Welcome ${user.fullName}`, token);
   } catch (error) {
     throw error;
   }
 };
 
 export const registerUser = async (
-  payload: IRegisterPayload,
+  data: IRegisterPayload,
 ): Promise<IResponseSucess> => {
   try {
-    const email = normalizeEmail(payload.email);
+    const email = normalizeEmail(data.email);
 
-    const existing = await findUserByEmail(email);
+    const existing = await authRepository.findUserByEmail(email);
 
     if (existing) {
       throw appError("Email already registered", 409);
     }
 
-    const hashedPassword = await hashPassword(payload.password);
+    const hashedPassword = await hashPassword(data.password);
 
     const activationCode = crypto.randomBytes(32).toString("hex");
 
     const activationLink = `${VERIFICATION_HOST}/api/auth/activate?code=${activationCode}`;
 
     await sendRegistrationEmail({
-      fullName: payload.fullName,
+      fullName: data.fullName,
       email: email,
       activationLink: activationLink,
     });
 
-    await createUser({
-      full_name: payload.fullName,
-      email: email,
+    const payload: IPayloadUser = {
+      fullName: data.fullName,
+      email: data.email,
       password: hashedPassword,
       activationCode: activationCode,
-      is_active: false,
-    });
+      isActive: true,
+    };
+
+    await authRepository.insertUser(payload);
 
     return responseSuccess(
       "Registered successfully. Check your email to activate account.",
@@ -195,12 +187,16 @@ export const registerUser = async (
 };
 
 export const activateUser = async (code: string): Promise<IResponseSucess> => {
-  const user = await findUserByActivation(code);
+  const user = await authRepository.findUserByActivation(code);
 
   if (!user) {
     throw appError("Invalid activation code", 400);
   }
-  await updateUserActivation(user._id.toString());
+
+  const updateData: IUpdateUserAuth = {
+    isActive: true,
+  };
+  await authRepository.updateSecurity(user.id, updateData);
 
   return responseSuccess("Account activated successfully");
 };
@@ -208,19 +204,24 @@ export const activateUser = async (code: string): Promise<IResponseSucess> => {
 export const reActivateUser = async (
   code: string,
 ): Promise<IResponseSucess> => {
-  const user = await findUserByActivation(code);
+  const user = await authRepository.findUserByActivation(code);
 
   if (!user) {
     throw appError("Invalid activation code", 400);
   }
 
-  const pendingEmail = user.pending_mail;
+  const pendingEmail = user.pendingMail;
 
   if (!pendingEmail) {
     throw appError("No email change request found", 400);
   }
 
-  await updateUserReactivation(user._id.toString(), pendingEmail);
+  const updateData: IUpdateUserAuth = {
+    isActive: true,
+    pendingMail: pendingEmail,
+  };
+
+  await authRepository.updateSecurity(user.id, updateData);
 
   return responseSuccess("Account activated successfully");
 };
@@ -235,7 +236,7 @@ export const changePassword = async (
       throw appError(validatedId.message, 400);
     }
 
-    const user = await findUserById(validatedId.value);
+    const user = await authRepository.findUserById(validatedId.value);
     if (!user) {
       throw appError("User not found", 404);
     }
@@ -260,7 +261,10 @@ export const changePassword = async (
     }
 
     const hashedPassword = await hashPassword(payload.newPassword);
-    await updateUserPassword(validatedId.value, hashedPassword);
+    const updateData: IUpdateUserAuth = {
+      password: hashedPassword,
+    };
+    await authRepository.updateSecurity(validatedId.value, updateData);
 
     return responseSuccess("Password changed successfully", {
       requireRelogin: true,
@@ -276,18 +280,24 @@ export const forgotPassword = async (
   try {
     const email = normalizeEmail(payload.email);
 
-    const user = await findUserByEmail(email);
+    const user = await authRepository.findUserByEmail(email);
     if (!user) {
       throw appError("User not found", 404);
     }
 
     const resetToken = crypto.randomBytes(32).toString("hex");
-    await updateForgotPassword(user._id.toString(), resetToken);
+
+    const updateData: IUpdateUserAuth = {
+      resetPasswordToken: resetToken,
+      resetPasswordExpired: new Date(Date.now() + 1000 * 60 * 5),
+    };
+
+    await authRepository.updateSecurity(user.id, updateData);
 
     const resetLink = `${CLIENT_HOST}/reset-password?token=${resetToken}`;
 
     await sendForgotPasswordEmail({
-      fullName: user.full_name,
+      fullName: user.fullName,
       email: user.email,
       resetLink: resetLink,
     });
@@ -304,17 +314,18 @@ export const resetPassword = async (
   try {
     const newPassword = payload.newPassword.trim();
 
-    const user = await findUserByToken(payload.token.trim());
+    const user = await authRepository.findUserByToken(payload.token.trim());
 
     if (!user) {
-      throw appError("Invalid reset token", 400);
+      throw appError("Invalid reset password", 400);
     }
 
-    if (
-      !user.reset_password_expired ||
-      user.reset_password_expired < new Date()
-    ) {
-      await clearResetPasswordToken(user._id.toString());
+    if (!user.resetPasswordExpired || user.resetPasswordExpired < new Date()) {
+      const clearData: IUpdateUserAuth = {
+        resetPasswordToken: null,
+        resetPasswordExpired: null,
+      };
+      await authRepository.updateSecurity(user.id, clearData);
       throw appError("Reset password expired", 400);
     }
 
@@ -327,7 +338,11 @@ export const resetPassword = async (
     }
     const hashedPassword = await hashPassword(newPassword);
 
-    await updateResetPassword(user._id.toString(), hashedPassword);
+    const updateData: IUpdateUserAuth = {
+      password: hashedPassword,
+    };
+
+    await authRepository.updateSecurity(user.id, updateData);
 
     return responseSuccess("Password reset successfully");
   } catch (error) {

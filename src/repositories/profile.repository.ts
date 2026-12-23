@@ -65,7 +65,7 @@ class ProfileRepository extends BaseRepository<IUser> {
           .findByIdAndUpdate(userId, update, options)
           .select("_id full_name email profile_picture profile_picture_id")
           .exec(),
-      `${this.model.modelName}.update user`,
+      `${this.model.modelName}.update user profile`,
     );
 
     if (!userUpdated) {

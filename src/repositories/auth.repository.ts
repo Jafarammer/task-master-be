@@ -1,143 +1,141 @@
 import User, { IUser } from "../models/user.model";
-import { IRepositoryPayload } from "../interfaces/auth.interface";
+import { UpdateQuery, QueryOptions } from "mongoose";
+import {
+  IUserAuth,
+  IUpdateUserAuth,
+  IUserEmailResult,
+  IUserTokenResult,
+  IUserActivationResult,
+  IPayloadUser,
+} from "../interfaces/auth.interface";
 import databaseLogger from "../middleware/databaseLogger";
+import BaseRepository from "./base.repository";
 
-export const findUserById = async (id: string): Promise<IUser | null> => {
-  return await databaseLogger(
-    () => User.findOne({ _id: id }),
-    "Find user by ID",
-  );
-};
+class AuthRespository extends BaseRepository<IUser> {
+  constructor() {
+    super(User);
+  }
 
-export const findUserByEmail = async (email: string): Promise<IUser | null> => {
-  return await databaseLogger(
-    () => User.findOne({ email }),
-    "Find user by email",
-  );
-};
+  async findUserById(userId: string): Promise<IUserAuth | null> {
+    const select = "_id full_name email password is_active";
+    const result = await this.findById(userId, select);
 
-export const findUserByActivation = async (
-  activationCode: string,
-): Promise<IUser | null> => {
-  return await databaseLogger(
-    () => User.findOne({ activationCode }),
-    "User activation",
-  );
-};
+    if (!result) {
+      return null;
+    }
+    return {
+      id: result._id.toString(),
+      fullName: result.full_name,
+      email: result.email,
+      password: result.password,
+      isActive: result.is_active,
+    };
+  }
 
-export const findUserByToken = async (token: string): Promise<IUser | null> => {
-  return await databaseLogger(
-    () => User.findOne({ reset_password_token: token }),
-    "Find user by token",
-  );
-};
+  async findUserByEmail(email: string): Promise<IUserEmailResult | null> {
+    const select = "_id full_name email is_active password";
+    const result = await this.findOne({ email: email }, select);
 
-export const clearResetPasswordToken = async (
-  userId: string,
-): Promise<void> => {
-  await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(userId, {
-        $set: {
-          reset_password_token: null,
-          reset_password_expired: null,
-        },
-      }),
-    "Clear reset token",
-  );
-};
+    if (!result) {
+      return null;
+    }
+    return {
+      id: result._id.toString(),
+      fullName: result.full_name,
+      email: result.email,
+      isActive: result.is_active,
+      password: result.password,
+    };
+  }
 
-export const updateUserActivation = async (userId: string): Promise<void> => {
-  await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(userId, {
-        $set: {
-          is_active: true,
-          activationCode: null,
-        },
-      }),
-    "User update activation",
-  );
-};
+  async findUserByToken(token: string): Promise<IUserTokenResult | null> {
+    const select = "_id password reset_password_expired";
 
-export const updateUserReactivation = async (
-  userId: string,
-  pendingMail: string,
-): Promise<void> => {
-  await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(userId, {
-        is_active: true,
-        email: pendingMail,
-        pending_mail: null,
-        activationCode: null,
-      }),
-    "User update reactivation",
-  );
-};
+    const result = await this.findOne({ reset_password_token: token }, select);
 
-export const createUser = async (
-  payload: IRepositoryPayload,
-): Promise<IUser> => {
-  return await databaseLogger(
-    () =>
-      User.create({
-        full_name: payload.full_name,
-        email: payload.email,
-        password: payload.password,
-        activationCode: payload.activationCode,
-        is_active: payload.is_active,
-      }),
-    "Create new user",
-  );
-};
+    if (!result) {
+      return null;
+    }
 
-export const updateUserPassword = async (
-  id: string,
-  hashedPassword: string,
-): Promise<void> => {
-  await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(id, {
-        $set: {
-          password: hashedPassword,
-          refreshToken: null,
-        },
-      }),
-    "User update password",
-  );
-};
+    return {
+      id: result._id.toString(),
+      password: result.password,
+      resetPasswordExpired: result.reset_password_expired ?? null,
+    };
+  }
 
-export const updateForgotPassword = async (
-  userId: string,
-  token: string,
-): Promise<void> => {
-  await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(userId, {
-        $set: {
-          reset_password_token: token,
-          reset_password_expired: new Date(Date.now() + 1000 * 60 * 5),
-        },
-      }),
-    "User forgot password",
-  );
-};
+  async findUserByActivation(
+    code: string,
+  ): Promise<IUserActivationResult | null> {
+    const select = "_id pending_mail";
 
-export const updateResetPassword = async (
-  id: string,
-  hashedPassword: string,
-): Promise<void> => {
-  await databaseLogger(
-    () =>
-      User.findByIdAndUpdate(id, {
-        $set: {
-          password: hashedPassword,
-          reset_password_token: null,
-          reset_password_expired: null,
-          refreshToken: null,
-        },
-      }),
-    "User update reset password",
-  );
-};
+    const result = await this.findOne({ activationCode: code }, select);
+
+    if (!result) {
+      return null;
+    }
+
+    return {
+      id: result._id.toString(),
+      pendingMail: result.pending_mail ?? null,
+    };
+  }
+
+  async insertUser(payload: IPayloadUser): Promise<void> {
+    const newData: Partial<IUser> = {
+      full_name: payload.fullName,
+      email: payload.email,
+      password: payload.password,
+      is_active: payload.isActive,
+    };
+
+    await this.create(newData);
+  }
+
+  async updateSecurity(
+    userId: string,
+    payload: IUpdateUserAuth,
+  ): Promise<void> {
+    const updateData: Partial<IUser> = {};
+
+    if (payload.password !== undefined) {
+      updateData.password = payload.password;
+      updateData.refreshToken = null;
+      updateData.reset_password_token = null;
+      updateData.reset_password_expired = null;
+    }
+
+    if (payload.resetPasswordToken !== undefined) {
+      updateData.reset_password_token = payload.resetPasswordToken;
+    }
+
+    if (payload.resetPasswordExpired !== undefined) {
+      updateData.reset_password_expired = payload.resetPasswordExpired;
+    }
+
+    if (payload.isActive !== undefined) {
+      updateData.is_active = payload.isActive;
+      updateData.activationCode = null;
+    }
+
+    if (payload.pendingMail !== undefined) {
+      updateData.email = payload.pendingMail;
+      updateData.pending_mail = null;
+    }
+
+    const update: UpdateQuery<IUser> = {
+      $set: updateData,
+    };
+
+    const options: QueryOptions = {
+      runValidators: true,
+    };
+
+    await databaseLogger(
+      () => this.model.findByIdAndUpdate(userId, update, options).exec(),
+      `${this.model.modelName}.update user security`,
+    );
+  }
+}
+
+export default new AuthRespository();
