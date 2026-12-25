@@ -50,13 +50,7 @@ export const handleGetTask = async (
 
     const result = await taskService.getTask(id as string, params);
 
-    const { data, ...response } = result;
-
-    return res.status(200).json({
-      ...response,
-      data: data?.tasks,
-      metaData: data?.pagination,
-    });
+    return res.status(200).json(result);
   } catch (error) {
     next(error);
   }
@@ -69,16 +63,11 @@ export const handleGetTaskCompleted = async (
 ) => {
   try {
     const id = req?.user?.id;
-    const params = parseQueryParams(req.params);
+    const params = parseQueryParams(req.query);
 
     const result = await taskService.getTaskCompleted(id as string, params);
-    const { data, ...response } = result;
 
-    return res.status(200).json({
-      ...response,
-      data: data?.tasks,
-      metaData: data?.pagination,
-    });
+    return res.status(200).json(result);
   } catch (error) {
     next(error);
   }
@@ -91,16 +80,11 @@ export const handleGetTaskPending = async (
 ) => {
   try {
     const id = req?.user?.id;
-    const params = parseQueryParams(req.params);
+    const params = parseQueryParams(req.query);
 
     const result = await taskService.getTaskPending(id as string, params);
-    const { data, ...response } = result;
 
-    return res.status(200).json({
-      ...response,
-      data: data?.tasks,
-      metaData: data?.pagination,
-    });
+    return res.status(200).json(result);
   } catch (error) {
     next(error);
   }
@@ -206,13 +190,8 @@ export const handleGetTaskTrash = async (
     const params = parseQueryParams(req.query);
 
     const result = await taskService.getTaskTrash(userId as string, params);
-    const { data, ...response } = result;
 
-    return res.status(200).json({
-      ...response,
-      data: data?.tasks,
-      metaData: data?.pagination,
-    });
+    return res.status(200).json(result);
   } catch (error) {
     next(error);
   }

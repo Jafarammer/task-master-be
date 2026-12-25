@@ -80,16 +80,16 @@ class TaskRepository extends BaseRepository<ITask> {
 
     if (
       payload.startDate !== undefined &&
-      payload.startDate !== oldTask.start_date.toISOString().split("T")[0]
+      payload.startDate.getTime() !== oldTask.start_date.getTime()
     ) {
-      updateData.start_date = new Date(`${payload.startDate}T00:00:00.000Z`);
+      updateData.start_date = payload.startDate;
     }
 
     if (
       payload.endDate !== undefined &&
-      payload.endDate !== oldTask.end_date.toISOString().split("T")[0]
+      payload.endDate.getTime() !== oldTask.end_date.getTime()
     ) {
-      updateData.end_date = new Date(`${payload.endDate}T00:00:00.000Z`);
+      updateData.end_date = payload.endDate;
     }
 
     if (payload.size !== undefined && payload.size !== oldTask.size) {
@@ -204,23 +204,34 @@ class TaskRepository extends BaseRepository<ITask> {
           this.model
             .find(filter)
             .select(
-              "_id title description start_date end_date priority is_completed",
+              "_id title description start_date end_date priority is_completed size",
             )
             .sort(params.sort)
             .skip(params.skip)
             .limit(params.limit)
-            .lean<ITaskResult[]>()
+            .lean()
             .exec(),
-        `${this.model.modelName}.find tasks ${type} Detetd At ${deletedAt}`,
+        `${this.model.modelName}.find tasks ${type} deletedAt ${deletedAt}`,
       ),
 
       databaseLogger(
-        () => this.model.countDocuments(filter),
-        `${this.model.modelName}.count tasks ${type} Detetd At ${deletedAt}`,
+        () => this.model.countDocuments(filter).exec(),
+        `${this.model.modelName}.count tasks ${type} deletedAt ${deletedAt}`,
       ),
     ]);
 
-    return { tasks, total };
+    const result: ITaskResult[] = tasks.map((task) => ({
+      id: task._id.toString(),
+      title: task.title,
+      description: task.description,
+      startDate: task.start_date,
+      endDate: task.end_date,
+      priority: task.priority,
+      isCompleted: task.is_completed,
+      size: task.size,
+    }));
+
+    return { tasks: result, total };
   }
 
   async findTasksStatistics(userId: string): Promise<{

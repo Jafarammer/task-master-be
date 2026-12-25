@@ -1,8 +1,8 @@
 export interface ITaskPayload {
   title: string;
   description: string;
-  startDate: string;
-  endDate: string;
+  startDate: Date;
+  endDate: Date;
   priority: "low" | "medium" | "high";
   size: number;
   isCompleted: boolean;

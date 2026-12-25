@@ -114,6 +114,13 @@ export const updateTask = async (
       throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
+    const finalStartDate = data.startDate ?? task.startDate;
+    const finalEndDate = data.endDate ?? task.endDate;
+
+    if (finalEndDate < finalStartDate) {
+      throw appError("End date must be greater than start date", 400);
+    }
+
     const dataPayload = {
       ...data,
       size: newTaskSize,

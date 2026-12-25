@@ -35,26 +35,24 @@ export const createTaskValidation = z
 
 export const updateTaskValidation = z
   .object({
-    title: z
-      .string({ error: "Title is required" })
-      .trim()
-      .min(1, "Title is required"),
-    description: z
-      .string({ error: "Description is required" })
-      .trim()
-      .min(1, "Description is required"),
-    startDate: z.coerce.date({ error: "Start date is required" }),
-    endDate: z.coerce.date({ error: "End date is required" }),
-    priority: z.enum(["low", "medium", "high"], {
-      error: "priority must be one of, low, medium, high ",
-    }),
-    dueDate: z.coerce.date().nullable().optional(),
+    title: z.string().trim().min(1, "Title cannot be empty"),
+    description: z.string().trim().min(1, "Description cannot be empty"),
+    startDate: z.coerce.date(),
+    endDate: z.coerce.date(),
+    priority: z.enum(["low", "medium", "high"]),
+    dueDate: z.coerce.date().nullable(),
+    size: z.number().min(0),
   })
+  .partial()
   .strict()
-  .refine((data) => data.endDate >= data.startDate, {
-    message: "End date must be greater than start date",
-    path: ["endDate"],
-  });
+  .refine(
+    (data) =>
+      !data.startDate || !data.endDate || data.endDate >= data.startDate,
+    {
+      message: "End date must be greater than start date",
+      path: ["endDate"],
+    },
+  );
 
 export const updateStatusTaskValidation = z
   .object({
