@@ -1,10 +1,9 @@
 import { FilterQuery, UpdateQuery, QueryOptions, Types } from "mongoose";
 import Task, { ITask } from "../models/task.model";
 import {
-  IGetTaskRepositoryResult,
-  IPayloadRepository,
-  IGetTaskRepositoryParams,
-  ITaskRepositoryResult,
+  ITaskResult,
+  ITaskPayload,
+  ITaskRepositoryParams,
 } from "../interfaces/task.interface";
 import databaseLogger from "../middleware/databaseLogger";
 import BaseRepository from "./base.repository";
@@ -14,9 +13,12 @@ class TaskRepository extends BaseRepository<ITask> {
     super(Task);
   }
 
-  async insertTask(payload: IPayloadRepository): Promise<ITask> {
-    const data = {
-      user_id: new Types.ObjectId(payload.userId),
+  async insertTask(
+    userId: string,
+    payload: ITaskPayload,
+  ): Promise<ITaskResult> {
+    const data: Partial<ITask> = {
+      user_id: new Types.ObjectId(userId),
       title: payload.title,
       description: payload.description,
       start_date: new Date(payload.startDate),
@@ -25,50 +27,129 @@ class TaskRepository extends BaseRepository<ITask> {
       size: payload.size,
     };
 
-    return this.create(data);
+    const result = await this.create(data);
+
+    return {
+      id: result._id.toString(),
+      title: result.title,
+      description: result.description,
+      priority: result.priority,
+      isCompleted: result.is_completed,
+      startDate: result.start_date,
+      endDate: result.end_date,
+      size: result.size,
+    };
   }
 
-  async updateTaskByIdAndUserId(
-    payload: IPayloadRepository,
-  ): Promise<ITask | null> {
+  async updateTask(
+    userId: string,
+    taskId: string,
+    payload: ITaskPayload,
+  ): Promise<ITaskResult | null> {
+    const oldTask = await this.findById(taskId);
+    if (!oldTask) {
+      return null;
+    }
+
+    const updateData: Partial<ITask> = {};
+
+    if (payload.title !== undefined && payload.title !== oldTask.title) {
+      updateData.title = payload.title;
+    }
+
+    if (
+      payload.description !== undefined &&
+      payload.description !== oldTask.description
+    ) {
+      updateData.description = payload.description;
+    }
+
+    if (
+      payload.priority !== undefined &&
+      payload.priority !== oldTask.priority
+    ) {
+      updateData.priority = payload.priority;
+    }
+
+    if (
+      payload.isCompleted !== undefined &&
+      payload.isCompleted !== oldTask.is_completed
+    ) {
+      updateData.is_completed = payload.isCompleted;
+    }
+
+    if (
+      payload.startDate !== undefined &&
+      payload.startDate !== oldTask.start_date.toISOString().split("T")[0]
+    ) {
+      updateData.start_date = new Date(`${payload.startDate}T00:00:00.000Z`);
+    }
+
+    if (
+      payload.endDate !== undefined &&
+      payload.endDate !== oldTask.end_date.toISOString().split("T")[0]
+    ) {
+      updateData.end_date = new Date(`${payload.endDate}T00:00:00.000Z`);
+    }
+
+    if (payload.size !== undefined && payload.size !== oldTask.size) {
+      updateData.size = payload.size;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return {
+        id: oldTask._id.toString(),
+        title: oldTask.title,
+        description: oldTask.description,
+        startDate: oldTask.start_date,
+        endDate: oldTask.end_date,
+        priority: oldTask.priority,
+        isCompleted: oldTask.is_completed,
+        size: oldTask.size,
+      };
+    }
+
     const filter: FilterQuery<ITask> = {
-      _id: payload.taskId,
-      user_id: payload.userId,
+      _id: taskId,
+      user_id: userId,
       deleted_at: null,
     };
+
     const update: UpdateQuery<ITask> = {
-      $set: {
-        title: payload.title,
-        description: payload.description,
-        start_date: payload.startDate,
-        end_date: payload.endDate,
-        priority: payload.priority,
-        size: payload.size,
-      },
+      $set: updateData,
     };
+
     const options: QueryOptions = {
       new: true,
       runValidators: true,
     };
 
-    return databaseLogger(
-      () =>
-        this.model
-          .findOneAndUpdate(filter, update, options)
-          .select(
-            "_id title description start_date end_date priority is_completed size",
-          )
-          .lean<ITask>()
-          .exec(),
-      `${this.model.modelName}.updateTaskByIdAndUserId`,
+    const result = await databaseLogger(
+      () => this.model.findOneAndUpdate(filter, update, options).exec(),
+      `${this.model.modelName}.update task`,
     );
+
+    if (!result) {
+      return null;
+    }
+
+    return {
+      id: result._id.toString(),
+      title: result.title,
+      description: result.description,
+      priority: result.priority,
+      isCompleted: result.is_completed,
+      startDate: result.start_date,
+      endDate: result.end_date,
+      size: result.size,
+    };
   }
 
   async findOneTask(
     taskId: string,
     userId: string,
-    deletedAt: boolean,
-  ): Promise<ITask | null> {
+    deletedAt = false,
+  ): Promise<ITaskResult | null> {
     const filter: FilterQuery<ITask> = {
       _id: taskId,
       user_id: userId,
@@ -79,15 +160,30 @@ class TaskRepository extends BaseRepository<ITask> {
           },
     };
 
-    return this.findOne(filter);
+    const result = await this.findOne(filter);
+
+    if (!result) {
+      return null;
+    }
+
+    return {
+      id: result._id.toString(),
+      title: result.title,
+      description: result.description,
+      priority: result.priority,
+      isCompleted: result.is_completed,
+      startDate: result.start_date,
+      endDate: result.end_date,
+      size: result.size,
+    };
   }
 
   async findTasksByUserId(
     userId: string,
-    params: IGetTaskRepositoryParams,
+    params: ITaskRepositoryParams,
     type: "completed" | "pending" | "all",
     deletedAt = false,
-  ): Promise<IGetTaskRepositoryResult> {
+  ): Promise<{ tasks: ITaskResult[]; total: number }> {
     const filter: FilterQuery<ITask> = {
       user_id: userId,
       deleted_at: deletedAt ? { $ne: null } : null,
@@ -113,7 +209,7 @@ class TaskRepository extends BaseRepository<ITask> {
             .sort(params.sort)
             .skip(params.skip)
             .limit(params.limit)
-            .lean<ITaskRepositoryResult[]>()
+            .lean<ITaskResult[]>()
             .exec(),
         `${this.model.modelName}.find tasks ${type} Detetd At ${deletedAt}`,
       ),

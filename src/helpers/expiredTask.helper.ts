@@ -1,8 +1,16 @@
-const expiredTask = (endDate: Date, isCompleted: boolean) => {
-  const endOfDay = new Date(endDate);
-  endOfDay.setHours(23, 59, 59, 999);
+const expiredTask = (endDate: Date, isCompleted: boolean): boolean => {
+  if (isCompleted) return false;
 
-  return !isCompleted && new Date() > endOfDay;
+  const dateString = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(endDate);
+
+  const endOfDayWIB = new Date(`${dateString}T16:59:59.999Z`);
+
+  return Date.now() > endOfDayWIB.getTime();
 };
 
 export default expiredTask;

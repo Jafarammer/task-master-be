@@ -1,11 +1,11 @@
-import { IServiceParams } from "../interfaces/common.interface";
+import {
+  IServiceParams,
+  IResponseMetadata,
+} from "../interfaces/common.interface";
 import {
   ITaskPayload,
-  IUpdateStatusTaskPayload,
-  IResultDataTask,
-  IResultMetaDataTask,
-  IResultDataTrashStatistics,
-  IPayloadRepository,
+  ITaskResponse,
+  ITaskResponseStatistics,
 } from "../interfaces/task.interface";
 import validationId from "../helpers/validationId.helper";
 import getPagination from "../helpers/pagination.helper";
@@ -19,11 +19,12 @@ import expiredTask from "../helpers/expiredTask.helper";
 import appError from "../utils/appError";
 import { responseSuccess, IResponseSucess } from "../utils/appSuccess";
 import taskRepository from "../repositories/task.repository";
+import { formatDate } from "../utils/date";
 
 export const createTask = async (
   id: string,
   data: ITaskPayload,
-): Promise<IResponseSucess<IResultDataTask>> => {
+): Promise<IResponseSucess<ITaskResponse>> => {
   try {
     const validatedId = validationId(id);
     if (!validatedId.valid) {
@@ -43,22 +44,25 @@ export const createTask = async (
       throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
-    const insertNewData: IPayloadRepository = {
+    const dataPayload = {
       ...data,
-      userId: validatedId.value,
       size: taskSize,
     };
 
-    const newTask = await taskRepository.insertTask(insertNewData);
+    const newTask = await taskRepository.insertTask(
+      validatedId.value,
+      dataPayload,
+    );
 
     const payload = {
       id: newTask.id,
       title: newTask.title,
       description: newTask.description,
-      startDate: newTask.start_date?.toISOString().split("T")[0] ?? null,
-      endDate: newTask.end_date?.toISOString().split("T")[0] ?? null,
+      startDate: formatDate(newTask.startDate),
+      endDate: formatDate(newTask.endDate),
       priority: newTask.priority,
-      isCompleted: newTask.is_completed,
+      isCompleted: newTask.isCompleted,
+      isExpired: expiredTask(newTask.endDate, newTask.isCompleted),
     };
 
     return responseSuccess("Create task successfully", payload);
@@ -68,27 +72,26 @@ export const createTask = async (
 };
 
 export const updateTask = async (
-  user_id: string,
-  id: string,
+  userId: string,
+  taskId: string,
   data: ITaskPayload,
-): Promise<IResponseSucess<IResultDataTask>> => {
+): Promise<IResponseSucess<ITaskResponse>> => {
   try {
-    const validatedTaskId = validationId(id);
-
-    if (!validatedTaskId.valid) {
-      throw appError(validatedTaskId.message, 400);
-    }
-
-    const validatedUserId = validationId(user_id);
+    const validatedUserId = validationId(userId);
 
     if (!validatedUserId.valid) {
       throw appError(validatedUserId.message, 400);
     }
 
+    const validatedTaskId = validationId(taskId);
+
+    if (!validatedTaskId.valid) {
+      throw appError(validatedTaskId.message, 400);
+    }
+
     const task = await taskRepository.findOneTask(
       validatedTaskId.value,
       validatedUserId.value,
-      false,
     );
 
     if (!task) {
@@ -111,31 +114,65 @@ export const updateTask = async (
       throw appError("Storage limit exceeded. Maximum storage is 5 MB", 400);
     }
 
-    const dataUpdate: IPayloadRepository = {
+    const dataPayload = {
       ...data,
-      userId: validatedUserId.value,
-      taskId: validatedTaskId.value,
       size: newTaskSize,
     };
 
-    const updatePayload =
-      await taskRepository.updateTaskByIdAndUserId(dataUpdate);
+    const updateData = await taskRepository.updateTask(
+      validatedUserId.value,
+      validatedTaskId.value,
+      dataPayload,
+    );
 
-    if (!updatePayload) {
+    if (!updateData) {
       throw appError("Task not found", 404);
     }
 
     const payload = {
-      id: id,
-      title: updatePayload.title,
-      description: updatePayload.description,
-      startDate: updatePayload.start_date?.toISOString().split("T")[0] ?? null,
-      endDate: updatePayload.end_date?.toISOString().split("T")[0] ?? null,
-      priority: updatePayload.priority as "low" | "medium" | "high",
-      isCompleted: updatePayload.is_completed,
+      id: updateData.id,
+      title: updateData.title,
+      description: updateData.description,
+      startDate: formatDate(updateData.startDate),
+      endDate: formatDate(updateData.endDate),
+      priority: updateData.priority,
+      isCompleted: updateData.isCompleted,
+      isExpired: expiredTask(updateData.endDate, updateData.isCompleted),
     };
 
     return responseSuccess("Update task successfully", payload);
+  } catch (error) {
+    throw error;
+  }
+};
+
+export const updateTaskStatus = async (
+  userId: string,
+  taskId: string,
+  data: ITaskPayload,
+): Promise<IResponseSucess> => {
+  try {
+    const validatedUserId = validationId(userId);
+    if (!validatedUserId.valid) {
+      throw appError(validatedUserId.message, 400);
+    }
+
+    const validatedTaskId = validationId(taskId);
+    if (!validatedTaskId.valid) {
+      throw appError(validatedTaskId.message, 400);
+    }
+
+    const updated = await taskRepository.updateTask(
+      validatedTaskId.value,
+      validatedUserId.value,
+      data,
+    );
+
+    if (!updated) {
+      throw appError("Task not found", 404);
+    }
+
+    return responseSuccess("Task status updated successfully");
   } catch (error) {
     throw error;
   }
@@ -146,57 +183,64 @@ export const getTask = async (
   params: IServiceParams,
 ): Promise<
   IResponseSucess<{
-    tasks: IResultDataTask[];
-    pagination: IResultMetaDataTask;
+    tasks: ITaskResponse[];
+    meta: IResponseMetadata;
   }>
 > => {
-  try {
-    const validatedUserId = validationId(user_id);
+  const validatedUserId = validationId(user_id);
 
-    if (!validatedUserId.valid) {
-      throw appError(validatedUserId.message, 400);
-    }
+  if (!validatedUserId.valid) {
+    throw appError(validatedUserId.message, 400);
+  }
 
-    const pagination = getPagination(params);
+  const pagination = getPagination(params);
 
-    const dataParams = {
-      query: params.query,
-      skip: pagination.skip,
-      limit: pagination.limit,
-      sort: pagination.sort,
-    };
+  const dataParams = {
+    query: params.query,
+    skip: pagination.skip,
+    limit: pagination.limit,
+    sort: pagination.sort,
+  };
 
-    const result = await taskRepository.findTasksByUserId(
-      validatedUserId.value,
-      dataParams,
-      "all",
-    );
+  const result = await taskRepository.findTasksByUserId(
+    validatedUserId.value,
+    dataParams,
+    "all",
+  );
 
-    const payload = {
-      tasks: result.tasks.map((task) => ({
-        id: task._id,
-        title: task.title,
-        description: task.description,
-        startDate: task.start_date?.toISOString().split("T")[0] ?? null,
-        endDate: task.end_date?.toISOString().split("T")[0] ?? null,
-        priority: task.priority as "low" | "medium" | "high",
-        isCompleted: task.is_completed,
-        isExpired: task.end_date
-          ? expiredTask(task.end_date, task.is_completed)
-          : null,
-      })),
+  const payload = {
+    tasks: result.tasks.map((task) => ({
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      startDate: formatDate(task.startDate),
+      endDate: formatDate(task.endDate),
+      priority: task.priority,
+      isCompleted: task.isCompleted,
+      isExpired: expiredTask(task.endDate, task.isCompleted),
+    })),
+
+    meta: {
       pagination: {
         page: pagination.page,
         limit: pagination.limit,
         total: result.total,
         totalPages: Math.ceil(result.total / pagination.limit),
       },
-    };
+      sorting: {
+        sortBy: params.sortBy ?? "created_at",
+        order: params.order ?? "desc",
+      },
 
-    return responseSuccess("Get task successfully", payload);
-  } catch (error) {
-    throw error;
-  }
+      ...(params.query && {
+        search: {
+          query: params.query,
+        },
+      }),
+    },
+  };
+
+  return responseSuccess("Get task successfully", payload);
 };
 
 export const softDeleteTask = async (
@@ -307,45 +351,13 @@ export const restoreTask = async (
   }
 };
 
-export const updateTaskStatus = async (
-  userId: string,
-  taskId: string,
-  data: IUpdateStatusTaskPayload,
-): Promise<IResponseSucess> => {
-  try {
-    const validatedUserId = validationId(userId);
-    if (!validatedUserId.valid) {
-      throw appError(validatedUserId.message, 400);
-    }
-
-    const validatedTaskId = validationId(taskId);
-    if (!validatedTaskId.valid) {
-      throw appError(validatedTaskId.message, 400);
-    }
-
-    const updated = await taskRepository.updateStatusTask(
-      validatedTaskId.value,
-      validatedUserId.value,
-      data.isCompleted,
-    );
-
-    if (!updated) {
-      throw appError("Task not found", 404);
-    }
-
-    return responseSuccess("Task status updated successfully");
-  } catch (error) {
-    throw error;
-  }
-};
-
 export const getTaskCompleted = async (
   userId: string,
   params: IServiceParams,
 ): Promise<
   IResponseSucess<{
-    tasks: IResultDataTask[];
-    pagination: IResultMetaDataTask;
+    tasks: ITaskResponse[];
+    meta: IResponseMetadata;
   }>
 > => {
   try {
@@ -372,19 +384,32 @@ export const getTaskCompleted = async (
 
     const payload = {
       tasks: result.tasks.map((task) => ({
-        id: task._id,
+        id: task.id,
         title: task.title,
         description: task.description,
-        startDate: task.start_date?.toISOString().split("T")[0] ?? null,
-        endDate: task.end_date?.toISOString().split("T")[0] ?? null,
-        priority: task.priority as "low" | "medium" | "high",
-        isCompleted: task.is_completed,
+        startDate: formatDate(task.startDate),
+        endDate: formatDate(task.endDate),
+        priority: task.priority,
+        isCompleted: task.isCompleted,
+        isExpired: false,
       })),
-      pagination: {
-        page: pagination.page,
-        limit: pagination.limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / pagination.limit),
+      meta: {
+        pagination: {
+          page: pagination.page,
+          limit: pagination.limit,
+          total: result.total,
+          totalPages: Math.ceil(result.total / pagination.limit),
+        },
+        sorting: {
+          sortBy: params.sortBy ?? "created_at",
+          order: params.order ?? "desc",
+        },
+
+        ...(params.query && {
+          search: {
+            query: params.query,
+          },
+        }),
       },
     };
 
@@ -399,8 +424,8 @@ export const getTaskPending = async (
   params: IServiceParams,
 ): Promise<
   IResponseSucess<{
-    tasks: IResultDataTask[];
-    pagination: IResultMetaDataTask;
+    tasks: ITaskResponse[];
+    meta: IResponseMetadata;
   }>
 > => {
   try {
@@ -427,22 +452,32 @@ export const getTaskPending = async (
 
     const payload = {
       tasks: result.tasks.map((task) => ({
-        id: task._id,
+        id: task.id,
         title: task.title,
         description: task.description,
-        startDate: task.start_date?.toISOString().split("T")[0] ?? null,
-        endDate: task.end_date?.toISOString().split("T")[0] ?? null,
-        priority: task.priority as "low" | "medium" | "high",
-        isCompleted: task.is_completed,
-        isExpired: task.end_date
-          ? expiredTask(task.end_date, task.is_completed)
-          : null,
+        startDate: formatDate(task.startDate),
+        endDate: formatDate(task.endDate),
+        priority: task.priority,
+        isCompleted: task.isCompleted,
+        isExpired: expiredTask(task.endDate, task.isCompleted),
       })),
-      pagination: {
-        page: pagination.page,
-        limit: pagination.limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / pagination.limit),
+      meta: {
+        pagination: {
+          page: pagination.page,
+          limit: pagination.limit,
+          total: result.total,
+          totalPages: Math.ceil(result.total / pagination.limit),
+        },
+        sorting: {
+          sortBy: params.sortBy ?? "created_at",
+          order: params.order ?? "desc",
+        },
+
+        ...(params.query && {
+          search: {
+            query: params.query,
+          },
+        }),
       },
     };
 
@@ -455,7 +490,7 @@ export const getTaskPending = async (
 export const taskDetail = async (
   userId: string,
   taskId: string,
-): Promise<IResponseSucess<IResultDataTask>> => {
+): Promise<IResponseSucess<ITaskResponse>> => {
   try {
     const validatedUserId = validationId(userId);
     if (!validatedUserId.valid) {
@@ -467,27 +502,25 @@ export const taskDetail = async (
       throw appError(validatedTaskId.message, 400);
     }
 
-    const taskFindId = await taskRepository.findOneTask(
+    const task = await taskRepository.findOneTask(
       validatedTaskId.value,
       validatedUserId.value,
       false,
     );
 
-    if (!taskFindId) {
+    if (!task) {
       throw appError("Task not found", 404);
     }
 
     const payload = {
-      id: taskFindId._id.toString(),
-      title: taskFindId.title,
-      description: taskFindId.description,
-      startDate: taskFindId.start_date?.toISOString().split("T")[0] ?? null,
-      endDate: taskFindId.end_date?.toISOString().split("T")[0] ?? null,
-      priority: taskFindId.priority as "low" | "medium" | "high",
-      isCompleted: taskFindId.is_completed,
-      isExpired: taskFindId.end_date
-        ? expiredTask(taskFindId.end_date, taskFindId.is_completed)
-        : null,
+      id: task.id,
+      title: task.title,
+      description: task.description,
+      startDate: formatDate(task.startDate),
+      endDate: formatDate(task.endDate),
+      priority: task.priority,
+      isCompleted: task.isCompleted,
+      isExpired: expiredTask(task.endDate, task.isCompleted),
     };
 
     return responseSuccess("Get task detail successfully", payload);
@@ -501,8 +534,8 @@ export const getTaskTrash = async (
   params: IServiceParams,
 ): Promise<
   IResponseSucess<{
-    tasks: IResultDataTask[];
-    pagination: IResultMetaDataTask;
+    tasks: ITaskResponse[];
+    meta: IResponseMetadata;
   }>
 > => {
   try {
@@ -529,19 +562,31 @@ export const getTaskTrash = async (
 
     const payload = {
       tasks: result.tasks.map((task) => ({
-        id: task._id,
+        id: task.id,
         title: task.title,
         description: task.description,
-        startDate: task.start_date?.toISOString().split("T")[0] ?? null,
-        endDate: task.end_date?.toISOString().split("T")[0] ?? null,
-        priority: task.priority as "low" | "medium" | "high",
-        isCompleted: task.is_completed,
+        startDate: formatDate(task.startDate),
+        endDate: formatDate(task.endDate),
+        priority: task.priority,
+        isCompleted: task.isCompleted,
       })),
-      pagination: {
-        page: pagination.page,
-        limit: pagination.limit,
-        total: result.total,
-        totalPages: Math.ceil(result.total / pagination.limit),
+      meta: {
+        pagination: {
+          page: pagination.page,
+          limit: pagination.limit,
+          total: result.total,
+          totalPages: Math.ceil(result.total / pagination.limit),
+        },
+        sorting: {
+          sortBy: params.sortBy ?? "created_at",
+          order: params.order ?? "desc",
+        },
+
+        ...(params.query && {
+          search: {
+            query: params.query,
+          },
+        }),
       },
     };
 
@@ -553,7 +598,7 @@ export const getTaskTrash = async (
 
 export const getTrashStatistics = async (
   userid: string,
-): Promise<IResponseSucess<IResultDataTrashStatistics>> => {
+): Promise<IResponseSucess<ITaskResponseStatistics>> => {
   try {
     const validatedId = validationId(userid);
     if (!validatedId.valid) {

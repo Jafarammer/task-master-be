@@ -6,9 +6,9 @@ export interface ITask extends Document {
   user_id: Types.ObjectId;
   title: string;
   description: string;
-  start_date: Date | null;
-  end_date: Date | null;
-  due_date?: Date | null;
+  start_date: Date;
+  end_date: Date;
+  due_date?: Date;
   priority: TaskPriority;
   is_completed: boolean;
   deleted_at: Date | null;
@@ -35,13 +35,10 @@ const taskSchema = new Schema<ITask>(
       required: true,
     },
 
-    start_date: { type: Date, default: null },
-    end_date: { type: Date, default: null },
+    start_date: { type: Date, required: true },
+    end_date: { type: Date, required: true },
 
-    due_date: {
-      type: Date,
-      default: null,
-    },
+    due_date: { type: Date },
 
     priority: {
       type: String,
