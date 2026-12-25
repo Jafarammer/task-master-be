@@ -68,3 +68,10 @@ export interface IPayloadUser {
   password: string;
   activationCode: string;
 }
+
+export interface ISendMail {
+  from: string;
+  to: string;
+  subject: string;
+  html: string;
+}

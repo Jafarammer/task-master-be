@@ -9,7 +9,7 @@ import {
   EMAIL_SMTP_PASS,
 } from "../utils/env";
 import { logger } from "../app/logging";
-import { ISendMail } from "../interfaces/mail.interface";
+import { ISendMail } from "../interfaces/auth.interface";
 
 const transporter = nodemailer.createTransport({
   host: EMAIL_SMTP_HOST,
